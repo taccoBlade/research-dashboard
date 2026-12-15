@@ -95,6 +95,22 @@ class LaboratoryWorkflow(unittest.TestCase):
                 self.assertEqual(latest["healingDays"],7)
                 self.assertAlmostEqual(latest["widthReductionMm"],0.3)
 
+    def test_automatic_cube_ages(self):
+        from backend.fixtures import initial,TEAM
+        from backend.domain import update
+        state=initial(False)
+        user=TEAM[0]
+        day=update(state,"sessions",{"name":"End of year","date":"2026-12-25"},user)
+        design=update(state,"designs",{"name":"Trial","code":"T","source":"Manual"},user)
+        for count,ages in [(1,[28]),(2,[7,28]),(3,[7,14,28]),(5,[7,7,14,28,28]),(6,[7,7,14,14,28,28])]:
+            batch=update(state,"batches",{"sessionId":day["id"],"designId":design["id"],"label":str(count)},user)
+            update(state,"batches",{"status":"Cast","actualDate":day["date"],"actual":"50g binder","cubeCount":count},user,batch,1)
+            tests=[t for t in state["tests"] if t["batchId"]==batch["id"]]
+            self.assertEqual([t["plannedAge"] for t in tests],ages)
+            self.assertEqual(len(set(t["specimenId"] for t in tests)),count)
+            self.assertEqual(tests[-1]["plannedDate"],"2027-01-22")
+        self.assertEqual(len(set(s["label"] for s in state["specimens"])),len(state["specimens"]))
+
     def test_cube_schedule_strength_and_photos(self):
         from PIL import Image
         with TestClient(app) as client:
@@ -161,6 +177,9 @@ class LaboratoryWorkflow(unittest.TestCase):
             self.assertEqual(client.get("/workspace").json()["sessions"],before["sessions"])
             saved_day=client.post("/records/sessions",json={"data":{"date":"2026-01-01","name":"Scheduled day"}}).json()
             payload["cast"].update(actual="Binder 100 g",sessionId=saved_day["id"])
+            payload["cast"]["cubeCount"]=2.5
+            self.assertEqual(client.post(url,json={"data":payload}).status_code,422)
+            payload["cast"]["cubeCount"]=9
             cast=client.post(url,json={"data":payload})
             self.assertEqual(cast.status_code,200,cast.text)
             batch=cast.json()[0]
@@ -168,6 +187,11 @@ class LaboratoryWorkflow(unittest.TestCase):
             self.assertEqual(batch["sessionId"],saved_day["id"])
             self.assertEqual(client.post(url,json={"data":payload}).status_code,409)
             state=client.get("/workspace").json()
+            planned=[t for t in state["tests"] if t["batchId"]==batch["id"]]
+            self.assertEqual([t["plannedDate"] for t in planned],["2026-01-08"]*3+["2026-01-15"]*3+["2026-01-29"]*3)
+            self.assertTrue(all(t["status"]=="Planned" for t in planned))
+            self.assertEqual(len(state["tests"]),len(tests_before)+9)
+            tests_before=state["tests"]
             design=next(d for d in state["designs"] if d["id"]==batch["designId"])
             self.assertEqual({k:v["value"] for k,v in design["fields"].items()},run["factorValues"])
             invalid=client.post("/files",data={"purpose":"doe-results"},files={"file":("invalid.dpdx",b"Invalid")})

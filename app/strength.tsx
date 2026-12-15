@@ -17,7 +17,7 @@ export function strengthForm(c:Context,plan:boolean,batch?:Row,test?:Row,day=tod
   const fields=fixed?[]:[select('batchId','Cast batch',batches.map(b=>({label:batchName(b),value:b.id})),true)];
   if(!code)fields.push({...field('cubeSerial','Cube serial code','text',true),placeholder:'e.g. C-01'});
   fields.push(field(plan?'plannedDate':'testDate',plan?'Scheduled test date':'Test date','date',true,plan?test?.plannedDate||day:test?.testDate||day),
-    field('expectedStrength','Expected strength (MPa)','number',true,test?.expectedStrength??fixed?.targetStrength??''));
+    field('expectedStrength','Expected strength (MPa)','number',true,test?.expectedStrength??(test?'':fixed?.targetStrength??'')));
   if(!plan)fields.push(field('pace','Loading rate (pace)','number',true,test?.pace),
     select('paceUnit','Rate unit',['kN/s','kN/min','MPa/s','MPa/min','N/s'].map(value=>({value,label:value})),true,test?.paceUnit||'kN/s'),
     field('value','Recorded strength (MPa)','number',true,test?.value));
@@ -28,6 +28,7 @@ export function strengthForm(c:Context,plan:boolean,batch?:Row,test?:Row,day=tod
       if(date<batchOf(c,id)?.actualDate)throw new Error('Choose a date on or after casting.');
       if(!plan&&date>today())throw new Error('A result cannot be dated in the future.');
       if(!plan&&Number(v.value)<0)throw new Error('Check the strength reading.');
+      if(plan&&test?.plannedAge!=null)v.plannedAge=(Date.parse(date)-Date.parse(batchOf(c,id).actualDate))/86400000;
       const result=await c.save('tests',{...v,cubeSerial:code||v.cubeSerial,batchId:id,name,unit:'MPa',status:plan?'Planned':'Recorded'},test);
       c.navigate('strength',result.id);
     }});
@@ -73,7 +74,7 @@ function Photos({c,batch,test}:{c:Context;batch:Row;test?:Row}){
 }
 
 export function LabCalendar({c,casting}:{c:Context;casting:(day:string)=>void}){
-  const [day,pick]=useState(()=>{const test=c.data.tests.find((t:Row)=>t.id===c.id);return String(test?.testDate||test?.plannedDate||today())});
+  const [day,pick]=useState(()=>{const test=c.data.tests.find((t:Row)=>t.id===c.id)||c.data.tests.find((t:Row)=>'batch-'+t.batchId===c.id&&t.status==='Planned');return String(test?.testDate||test?.plannedDate||today())});
   const month=day.slice(0,7);
   const first=new Date(month+'-01T12:00:00');
   function move(n:number){const d=new Date(first);d.setMonth(d.getMonth()+n);pick(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01')}
@@ -104,15 +105,22 @@ export function LabCalendar({c,casting}:{c:Context;casting:(day:string)=>void}){
 
 export function Strength(c:Context){
   const [query,search]=useState('');
-  const tests=(c.data.tests as Row[]).filter(cubeTest).filter(t=>[serial(c,t),batchOf(c,t.batchId)?.label].join(' ').toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>{
+  const batch=c.id.startsWith('batch-')?batchOf(c,c.id.slice(6)):undefined;
+  const tests=(c.data.tests as Row[]).filter(cubeTest).filter(t=>!batch||t.batchId===batch.id).filter(t=>[serial(c,t),batchOf(c,t.batchId)?.label].join(' ').toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>{
     if(a.id===c.id)return -1;
     if(b.id===c.id)return 1;
     if(a.status!==b.status)return a.status==='Planned'?-1:b.status==='Planned'?1:0;
     return a.status==='Planned'?String(a.plannedDate).localeCompare(String(b.plannedDate)):String(b.testDate).localeCompare(String(a.testDate));
   });
-  return <div className="tracker"><div className="track-top"><h1>Cube strength</h1><button className="button primary" onClick={()=>strengthForm(c,false)}>Record strength</button></div>
+  return <div className="tracker"><div className="track-top"><h1>Cube strength</h1>{!batch&&<button className="button primary" onClick={()=>strengthForm(c,false)}>Record strength</button>}</div>
     <div className="track-controls"><button className="track-link" onClick={()=>c.navigate('compare')}>Compare designs →</button>
     <button className="track-link" onClick={()=>c.navigate('specimens','tests-complete')}>All test records</button></div>
+    {batch&&<section className="cube-card"><b>{batchName(batch)} · {batch.castCubeCount} cubes</b>
+      <div className="track-controls"><button className="track-link" onClick={()=>photos(c,batch)}>Add casting photos</button><button className="track-link" onClick={()=>c.navigate('today')}>Back to designs</button>
+      <button className="track-link" onClick={()=>c.navigate('strength')}>Show all batches</button></div>
+      <div className="track-scroll"><table><thead><tr><th>Cube serial</th><th>Age</th><th>Test date</th></tr></thead><tbody>
+        {tests.map(t=><tr key={t.id}><th><button className="track-link" onClick={()=>c.navigate('strength',t.id)}>{serial(c,t)}</button></th><td>{t.actualAge??t.plannedAge} days</td><td>{formatDate(t.testDate||t.plannedDate)}</td></tr>)}
+      </tbody></table></div></section>}
     <div className="strength-layout"><LabCalendar c={c} casting={day=>scheduleDay(c,day)}/>
     <section><input aria-label="Find cube" placeholder="Find a serial code or batch" value={query} onChange={e=>search(e.target.value)}/>
     {!tests.length&&<p>{query?'No matching cubes.':'Schedule a cube on the calendar or record its strength directly.'}</p>}

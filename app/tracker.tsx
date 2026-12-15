@@ -9,7 +9,7 @@ type Column={id:string;name:string;unit:string};
 type Source={order:number;block:string;factorValues:Record<string,string>;sourceResponses?:Record<string,string>;eligible:boolean};
 type Sheet={runs:Source[];factors:Column[];responses:Column[];nativeName:string};
 type Preview={sheet:Sheet;file:Row;job:string};
-type Line={run:Source;batch?:Row;tests:Row[];status:string;id:string};
+type Line={done:number;run:Source;batch?:Row;tests:Row[];status:string;id:string};
 const label=(f:Column)=>f.name+(f.unit?' ('+f.unit+')':'');
 
 export function Tracker(c:Context & {page:string}){
@@ -94,22 +94,27 @@ function Board({c,plan,compare}:{c:Context;plan:Row;compare:boolean}){
   const lines:Line[]=sheet.runs.map(run=>{
     const batch=batches.get(run.order),item=runs.get(run.order);
     const readings=tests.get(batch?.id||'')||[];
-    const status=item?.disposition|| (batch?.status==='Cancelled'?'Cancelled':batch?.status==='Cast'?(readings.length?'Tested':'Cast'):'Remaining');
-    return {run,batch,tests:readings,status,id:item?.id||''};
+    const done=new Set(readings.filter(t=>t.name==='Compressive strength'&&t.specimenId).map(t=>t.specimenId)).size;
+    const complete=batch?.castCubeCount?done>=batch.castCubeCount:readings.length>0;
+    const status=item?.disposition|| (batch?.status==='Cancelled'?'Cancelled':batch?.status==='Cast'?(complete?'Tested':'Cast'):'Remaining');
+    return {run,batch,tests:readings,status,done,id:item?.id||''};
   });
   const cast=lines.filter(l=>['Cast','Tested'].includes(l.status)).length;
   function mark({run,batch}:Line){
     const days=(c.data.sessions as Row[]).filter(s=>!['Complete','Cancelled'].includes(s.status)&&s.date<=today());
     const session=!batch&&days.length?[select('sessionId','Existing casting day (optional)',days.map(s=>({value:s.id,label:formatDate(s.date)+' · '+s.name})))]:[];
     c.setDialog({title:'Mark run '+run.order+' as cast',hint:sheet.factors.map(f=>f.name+' '+run.factorValues[f.name]+' '+f.unit).join(' · '),
-      fields:[...session,field('date','Actual casting date','date',true,today()),{...field('actual','What did you weigh?','textarea',true,batch?.actual),placeholder:'Enter the actual amounts and units'}],
-      submit:'Mark as cast',save:async ({date,actual,sessionId})=>{
+      fields:[field('cubeCount','How many cubes did you cast?','number',true),...session,field('date','Actual casting date','date',true,today()),{...field('actual','What did you weigh?','textarea',true,batch?.actual),placeholder:'Enter the actual amounts and units'}],
+      submit:'Mark as cast',save:async ({date,actual,sessionId,cubeCount})=>{
+        const count=Number(cubeCount);
         if(date>today())throw new Error('Choose today or an earlier date.');
-        if(batch)await c.save('batches',{status:'Cast',actualDate:date,actual},batch,'Cast from the design tracker');
+        if(batch)await c.save('batches',{status:'Cast',actualDate:date,actual,cubeCount:count},batch,'Cast from the design tracker');
         else{
-          await c.api('/doe/'+plan.id+'/schedule',post({data:{orders:[run.order],block:run.block,cast:{date,actual,sessionId}}}));
+          const [created]=await c.api('/doe/'+plan.id+'/schedule',post({data:{orders:[run.order],block:run.block,cast:{date,actual,sessionId,cubeCount:count}}}));
           await c.load();
+          c.navigate('strength','batch-'+created.id);
         }
+        if(batch)c.navigate('strength','batch-'+batch.id);
       }});
   }
   function record({run,batch}:Line){
@@ -139,7 +144,7 @@ function Board({c,plan,compare}:{c:Context;plan:Row;compare:boolean}){
     const group=values.get(key)!;
     group.set(order,[...(group.get(order)||[]),v]);
   }
-  for(const l of lines)if(l.status==='Tested')for(const t of l.tests){
+  for(const l of lines)if(l.status==='Tested'||l.status==='Cast')for(const t of l.tests){
     if(t.actualAge==null)continue;
     const method=t.protocolId?c.data.protocols.find((p:Row)=>p.id===t.protocolId)?.name:'';
     add(JSON.stringify([t.name,t.unit,t.actualAge,t.protocolId||'',t.protocolRevision||0]),
@@ -173,11 +178,13 @@ function Board({c,plan,compare}:{c:Context;plan:Row;compare:boolean}){
       <tbody>{(compare?rankings:visible).map((l,i)=><tr key={l.run.order}>
         <th><button className="track-link" onClick={()=>c.navigate('doe','run-'+l.id)}>#{l.run.order}</button></th>
         {compare?<><td><b>{Number(rankings[i].mean.toPrecision(6))}</b></td><td>{rankings[i].count}</td></>:<>
-          <td><b>{l.status}</b>{l.tests.map(t=><small key={t.id} className="track-reading">{t.name} · {t.value} {t.unit}</small>)}{l.batch?.actualDate&&<small>{formatDate(l.batch.actualDate)}</small>}</td>
+          <td><b>{l.status}</b>{l.batch?.castCubeCount&&<small>{l.done} of {l.batch.castCubeCount} cubes tested</small>}{l.tests.map(t=><small key={t.id} className="track-reading">{t.name} · {t.value} {t.unit}</small>)}{l.batch?.actualDate&&<small>{formatDate(l.batch.actualDate)}</small>}</td>
           <td>{['Cast','Tested'].includes(l.status)&&l.batch&&<div className="cube-actions">
           <button className="track-link" onClick={()=>photos(c,l.batch!)}>Photos</button>
+          {l.batch.castCubeCount?<button className="track-link" onClick={()=>c.navigate('strength','batch-'+l.batch!.id)}>{l.batch.castCubeCount} cubes · View tests</button>:<>
           <button className="track-link" onClick={()=>strengthForm(c,true,l.batch)}>Schedule test</button>
           <button className="track-link" onClick={()=>strengthForm(c,false,l.batch)}>Record strength</button>
+          </>}
         </div>}{l.status==='Remaining'&&!plan.result.splitPlot?<button className="track-link" onClick={()=>mark(l)}><Check size={15}/> Mark cast</button>:['Cast','Tested'].includes(l.status)?<button className="track-link" onClick={()=>record(l)}>Other test</button>:<button className="track-link" onClick={()=>c.navigate('doe','run-'+l.id)}>Review run</button>}</td>
         </>}
         {sheet.factors.map(f=><td key={f.id}>{l.run.factorValues[f.name]}</td>)}<td>{l.run.block}</td>

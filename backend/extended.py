@@ -69,6 +69,7 @@ def router(identity, change_model, add_job):
 
     @api.post("/doe/{id}/schedule")
     def schedule(id:str,change:Change,user=Depends(identity)):
+        """Schedule runs or mark one imported row cast. Supply cast.cubeCount for serials and 7, 14 and 28 day strength tests."""
         with connect() as conn:
             state=read(conn,lock=True)
             plan=need(state,"doePlans",id)
@@ -137,7 +138,7 @@ def router(identity, change_model, add_job):
                 if len(result)!=1:
                     fail("Choose an available row.",409)
                 batch=result[0]
-                result[0]=update(state,"batches",{"actualDate":day,"actual":casting.get("actual"),"status":"Cast"},
+                result[0]=update(state,"batches",{"actualDate":day,"actual":casting.get("actual"),"status":"Cast",**({"cubeCount":casting["cubeCount"]} if "cubeCount" in casting else {})},
                                  user,batch,batch["revision"],"Cast from the design tracker")
             save(conn,state)
         return result

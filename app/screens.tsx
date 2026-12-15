@@ -17,6 +17,7 @@ export const find=(c:Context,key:string,id:string)=>{
   return Array.isArray(records)?(records as Row[]).find(row=>row.id===id):undefined;
 };
 export const launch=(c:Context,kind:string,title:string,fields:Field[],row?:Row,initial?:Record<string,any>,after?:(result:Row)=>void)=>c.setDialog({
+  castBatch:kind==='batches'&&!!row&&row.status!=='Cast',
   basics:({
     sessions:['time','location','deviation'],
     batches:['specimenCount','actualDate','deviation'],
@@ -26,7 +27,9 @@ export const launch=(c:Context,kind:string,title:string,fields:Field[],row?:Row,
   hint:kind==='tests'?'Choose Recorded to enter a reading, or Planned to schedule a test.':kind==='sessions'?'Give the day a name and check the date. You can add batches afterwards.':undefined,
   moreLabel:kind==='tests'?'Method, equipment and other details':undefined,
   title,draftKey:['tests','batches','specimens'].includes(kind)?['castlab-draft',c.data.user.email,kind,row?.id||initial?.specimenId||initial?.batchId||initial?.sessionId||'new'].join(':'):undefined,baseRevision:row?.revision,fields:[...fields,...(row?[field('_reason','Change note (optional)','textarea')]:[])],initial:{...row,...initial},submit:row?'Save revision':'Save record',
-  save:async values=>{const {_reason,...data}=values;const result=await c.save(kind,data,row,_reason);after?.(result);},
+  save:async values=>{const {_reason,cubeCount,...data}=values;
+    if(kind==='batches'&&row&&row.status!=='Cast'&&data.status==='Cast')data.cubeCount=Number(cubeCount);
+    const result=await c.save(kind,data,row,_reason);after?.(result);},
 });
 export function Head({title,subtitle,badge,children}:{title:string;subtitle?:string;badge?:ReactNode;children?:ReactNode}) {
   return <div className="screen-head"><div>{badge}<h1>{title}</h1>{subtitle&&<p>{subtitle}</p>}</div>{children&&<div className="head-actions">{children}</div>}</div>;

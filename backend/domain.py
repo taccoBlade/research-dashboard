@@ -80,6 +80,40 @@ def date_value(value, label):
     except (TypeError, ValueError):
         fail(f"{label} must be a date.")
 
+def schedule_cubes(state,batch,count,actor):
+    from datetime import timedelta
+    start=date_value(batch["actualDate"],"Casting date")
+    cubes=[r for r in state["specimens"] if r["batchId"]==batch["id"] and r.get("geometry")=="Cube"]
+    if len(cubes)>count or any(r.get("status") not in ("Planned","Cast") for r in cubes):
+        fail("Check the existing cube records and count before marking this batch cast.",409)
+    ids={r["id"] for r in cubes}
+    if any(t.get("specimenId") in ids and t["name"]=="Compressive strength" for t in state["tests"]):
+        fail("A cube already has a strength test. Review its schedule before automatic planning.",409)
+    labels={s["label"].casefold() for s in state["specimens"]}
+    base,extra=divmod(count,3)
+    ages=[7]*(base+(extra==2))+[14]*base+[28]*(base+(extra>0))
+    prefix=f"C{start:%y%m%d}-{batch['id'][:6].upper()}"
+    sequence=0
+    for index,age in enumerate(ages):
+        if index<len(cubes):
+            cube=cubes[index]
+            if cube.get("status")=="Planned":
+                cube=update(state,"specimens",{"status":"Cast"},actor,cube,cube["revision"],"Batch cast")
+        else:
+            while True:
+                sequence+=1
+                label=f"{prefix}-{sequence:03}"
+                if label.casefold() not in labels:
+                    break
+            labels.add(label.casefold())
+            cube=update(state,"specimens",{"label":label,"batchId":batch["id"],"geometry":"Cube","status":"Cast"},actor)
+        test={"name":"Compressive strength","unit":"MPa","batchId":batch["id"],"specimenId":cube["id"],
+              "status":"Planned","plannedAge":age,"plannedDate":(start+timedelta(days=age)).isoformat()}
+        if batch.get("targetStrengthAge")==age and batch.get("targetStrength"):
+            test["expectedStrength"]=batch["targetStrength"]
+        update(state,"tests",test,actor)
+
+
 def update(state, kind, data, actor, previous=None, expected=None, reason=""):
     if kind not in EDITABLE:
         fail("This type of record cannot be directly edited.", 422)
@@ -266,10 +300,24 @@ def update(state, kind, data, actor, previous=None, expected=None, reason=""):
             values["observed"]=test["value"]
             values["absoluteError"]=abs(values["observed"]-values["value"])
         values.setdefault("frozenAt",now())
+    plan_cubes=kind=="batches" and "cubeCount" in data
+    if plan_cubes:
+        count=data["cubeCount"]
+        if type(count) is not int or not 1<=count<=200:
+            fail("Enter a whole number of cubes from 1 to 200.")
+        if values.get("status")!="Cast" or (previous or {}).get("status")=="Cast" or values.get("castCubeCount"):
+            fail("Automatic tests are created only when first marking a batch cast.",409)
+        values["castCubeCount"]=count
+        values["specimenCount"]=count
+    if kind=="batches" and (previous or {}).get("castCubeCount"):
+        if values.get("actualDate")!=previous.get("actualDate") or values.get("status")!="Cast":
+            fail("This casting date is linked to generated cube tests. Reschedule individual tests in Results.",409)
     from .lifecycle import validate, mark_related
     validate(state,kind,values,previous,data,reason)
     result = version(state,kind,previous,values,actor,reason)
     mark_related(state,kind,result,actor)
+    if plan_cubes:
+        schedule_cubes(state,result,count,actor)
     event(state,actor,kind,result["id"],("Updated " if previous else "Added ") + str(result.get("name") or result.get("label") or result.get("method") or kind),revision=result["revision"])
     return result
 

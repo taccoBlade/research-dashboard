@@ -9,7 +9,7 @@ export type Row = {id:string; revision:number; [field:string]:any};
 export type Member = {name:string;email:string};
 export type Workspace = Record<string,any> & {user:Member;team:Member[];demo:boolean};
 export type Field = {key:string; label:string; type?:string; options?:{value:string;label:string}[]; required?:boolean; placeholder?:string; value?:any};
-export type Dialog = {basics?:string[]; moreLabel?:string; title:string; hint?:string; fields:Field[]; initial?:Record<string,any>; submit:string; save:(values:Record<string,any>)=>Promise<void>; extra?:ReactNode; draftKey?:string; baseRevision?:number};
+export type Dialog = {castBatch?:boolean;basics?:string[]; moreLabel?:string; title:string; hint?:string; fields:Field[]; initial?:Record<string,any>; submit:string; save:(values:Record<string,any>)=>Promise<void>; extra?:ReactNode; draftKey?:string; baseRevision?:number};
 export type Navigate = (page:string,id?:string)=>void;
 export type Api = (path:string,init?:RequestInit)=>Promise<any>;
 export const post = (body:unknown,method='POST'):RequestInit => ({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -58,6 +58,22 @@ export function Modal({title,hint,onClose,children}:{title:string;hint?:string;o
     <div className="dialog-inner"><header className="dialog-header"><div><h2 id={label}>{title}</h2>{hint&&<p>{hint}</p>}</div><button type="button" className="icon-btn" onClick={onClose} aria-label="Close dialog"><X size={21}/></button></header>{children}</div>
   </dialog>;
 }
+function CubePreview({day,count}:{day:string;count:number}){
+  if(!day||!Number.isInteger(count)||count<1||count>200)return <p>Enter 1 to 200 cubes to preview the test schedule.</p>;
+  const base=Math.floor(count/3);
+  const counts=[base+Number(count%3===2),base,base+Number(count%3>0)];
+  return <section className="cube-card" aria-live="polite">
+    <b>Automatic strength tests</b>
+    {[7,14,28].map((age,i)=>{
+      const date=new Date(day+'T12:00:00Z');
+      date.setUTCDate(date.getUTCDate()+age);
+      return <div className="track-top" key={age}><span>Day {age} · {formatDate(date.toISOString())}</span>
+        <strong>{counts[i]} {counts[i]===1?'cube':'cubes'}</strong></div>
+    })}
+    <small>{count<3?'At least 3 cubes are needed for all three dates. ':''}Each cube gets a serial code and one test.</small>
+  </section>;
+}
+
 export function Editor({dialog,onClose}:{dialog:Dialog;onClose:()=>void}) {
   const [values,setValues]=useState<Record<string,any>>(()=>({...Object.fromEntries(dialog.fields.map(field=>[field.key,field.value??(field.type==='multi'?[]:'')])),...dialog.initial}));
   const [busy,setBusy]=useState(false);
@@ -67,7 +83,9 @@ export function Editor({dialog,onClose}:{dialog:Dialog;onClose:()=>void}) {
   useEffect(()=>{if(!dialog.draftKey)return;try{const stored=localStorage.getItem(dialog.draftKey);if(stored)setLocalDraft(JSON.parse(stored));}catch{/* Browser storage is optional. */}},[dialog.draftKey]);
   const stash=()=>{try{const draft={values:Object.fromEntries(dialog.fields.map(field=>[field.key,values[field.key]])),revision:dialog.baseRevision};localStorage.setItem(dialog.draftKey!,JSON.stringify(draft));setLocalDraft(draft);setDraftNote('Draft kept in this browser. Use the normal save button when connected.');}catch{setDraftNote('Browser storage is unavailable. Keep this form open until you can save.');}};
   const set=(key:string,value:unknown)=>setValues(previous=>({...previous,[key]:value}));
+  const casting=dialog.castBatch&&values.status==='Cast';
   const basic=new Set(dialog.basics);
+  if(casting)basic.add('actual');
   const test=dialog.basics&&dialog.fields.some(f=>f.key==='testDate');
   const recorded=test&&values.status==='Recorded';
   const formula=recorded&&[values.load,values.area].some(v=>v!==''&&v!=null);
@@ -77,11 +95,12 @@ export function Editor({dialog,onClose}:{dialog:Dialog;onClose:()=>void}) {
     keys.forEach(key=>basic.add(key));
   }
   if(values.source==='DOE')basic.add('runId');
-  const fields=dialog.fields.filter(f=>!test||recorded||!['load','area','value','testDate'].includes(f.key)).map(f=>{
+  const fields=dialog.fields.filter(f=>!casting||f.key!=='specimenCount').filter(f=>!test||recorded||!['load','area','value','testDate'].includes(f.key)).map(f=>{
     if(!test)return f;
     const required=recorded?f.key==='testDate'||(formula?['load','area','protocolId']:['unit','value']).includes(f.key):values.status==='Missed'&&f.key==='notes';
     return required?{...f,required:true}:f;
   });
+  if(casting)fields.unshift({key:'cubeCount',type:'number',label:'How many cubes did you cast?',required:true});
   const main=fields.filter(f=>!dialog.basics||f.required||basic.has(f.key));
   const more=fields.filter(f=>!main.includes(f));
   const renderField=(field:Field)=>{const Wrapper=field.type==='multi'?'fieldset':'label';return <Wrapper key={field.key} className={['textarea','multi','file'].includes(field.type||'')?'wide':''}>
@@ -90,7 +109,7 @@ export function Editor({dialog,onClose}:{dialog:Dialog;onClose:()=>void}) {
     field.type==='select'?<div className="select-wrap"><select required={field.required} value={values[field.key]??''} onChange={event=>set(field.key,event.target.value)}><option value="">Select</option>{field.options?.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select><ChevronDown size={15}/></div>:
     field.type==='multi'?<div className="checkboxes">{field.options?.map(option=><label key={option.value}><input type="checkbox" checked={(values[field.key]||[]).includes(option.value)} onChange={event=>set(field.key,event.target.checked?[...(values[field.key]||[]),option.value]:(values[field.key]||[]).filter((value:string)=>value!==option.value))}/>{option.label}</label>)}</div>:
     field.type==='checkbox'?<input type="checkbox" checked={!!values[field.key]} onChange={event=>set(field.key,event.target.checked)}/>:
-    <input type={field.type||'text'} step={field.type==='number'?'any':undefined} required={field.required} value={values[field.key]??''} placeholder={field.placeholder} onChange={event=>set(field.key,event.target.value)}/>}
+    <input type={field.type||'text'} min={field.key==='cubeCount'?1:undefined} max={field.key==='cubeCount'?200:undefined} step={field.key==='cubeCount'?1:field.type==='number'?'any':undefined} required={field.required} value={values[field.key]??''} placeholder={field.placeholder} onChange={event=>set(field.key,event.target.value)}/>}
   </Wrapper>;};
   return <Modal title={dialog.title} hint={dialog.hint} onClose={()=>{if(!busy)onClose();}}><form onSubmit={async event=>{
     event.preventDefault();setBusy(true);setError('');
@@ -101,6 +120,7 @@ export function Editor({dialog,onClose}:{dialog:Dialog;onClose:()=>void}) {
   }}><div className="form-grid">{main.map(renderField)}</div>
   {more.length>0&&<details className="form-more"><summary>{dialog.moreLabel||'More details'} ({more.length})</summary>
     <div className="form-grid">{more.map(renderField)}</div></details>}
+  {(casting||dialog.fields.some(f=>f.key==='cubeCount'))&&<CubePreview count={Number(values.cubeCount)} day={values.date||values.actualDate}/>}
   {dialog.extra}{dialog.draftKey&&<div className="draft-actions"><button type="button" className="button quiet" disabled={busy} onClick={stash}>Keep draft on this device</button>{localDraft&&<><button type="button" className="button secondary" onClick={()=>{setValues(current=>({...current,...localDraft.values}));setDraftNote(localDraft.revision!==dialog.baseRevision?'This draft came from an earlier record revision. Check the restored fields against the current record before saving.':'Draft restored. Review the readings before saving.');}}>Restore draft</button><button type="button" className="button quiet" onClick={()=>{localStorage.removeItem(dialog.draftKey!);setLocalDraft(null);setDraftNote('Local draft cleared.');}}>Clear local draft</button></>}{draftNote&&<p role="status">{draftNote}</p>}</div>}{error&&<p className="form-error" role="alert">{error}</p>}<footer className="dialog-footer"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Cancel</button><button className="button primary" disabled={busy}>{busy?'Saving…':dialog.submit}</button></footer></form></Modal>;
 }
 
