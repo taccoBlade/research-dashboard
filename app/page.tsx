@@ -228,7 +228,7 @@ function PasswordLogin({client}:{client:NonNullable<typeof auth>}) {
       <label><span>Email address</span><input name="email" type="email" autoComplete="username" required/></label>
       <label><span>Password</span><input name="password" type="password" autoComplete="current-password" required/></label>
       {error&&<div role="alert">{error}</div>}
-      <button type="submit" disabled={busy} className="button primary">{busy?'Signing in…':'Sign in'}</button>
+      <button type="submit" disabled={busy} className="button primary">{busy?'Signing in...':'Sign in'}</button>
     </form>
   </main>;
 }
