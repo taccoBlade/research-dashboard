@@ -73,17 +73,34 @@ function Photos({c,batch,test}:{c:Context;batch:Row;test?:Row}){
   </div>
 }
 
-export function LabCalendar({c,casting}:{c:Context;casting:(day:string)=>void}){
+export function LabCalendar({c,casting,home=false}:{c:Context;casting:(day:string)=>void;home?:boolean}){
+  function task(date:string,row?:Row){
+    c.setDialog({title:row?'Edit task':'Add task',fields:[
+      field('name','Task','text',true),field('due','Date','date',true,date),
+      select('assignee','Assigned to',c.data.team.map(m=>({value:m.email,label:m.name}))),
+      select('status','Status',['Proposed','Ongoing','Completed'].map(value=>({value,label:value})),true,'Proposed'),
+      field('notes','Notes','textarea')],initial:row,submit:'Save task',save:async v=>{
+        await c.save('research',{...v,category:'Lab task'},row);
+        pick(v.due);
+      }});
+  }
   const [day,pick]=useState(()=>{const test=c.data.tests.find((t:Row)=>t.id===c.id)||c.data.tests.find((t:Row)=>'batch-'+t.batchId===c.id&&t.status==='Planned');return String(test?.testDate||test?.plannedDate||today())});
   const month=day.slice(0,7);
   const first=new Date(month+'-01T12:00:00');
   function move(n:number){const d=new Date(first);d.setMonth(d.getMonth()+n);pick(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01')}
   const events=[
-    ...(c.data.sessions as Row[]).filter(s=>s.status!=='Cancelled').map(s=>({date:s.actualDate||s.date,title:s.name,cast:true,open:()=>c.navigate('casting',s.id)})),
-    ...(c.data.tests as Row[]).map(t=>({date:t.testDate||t.plannedDate,title:(serial(c,t)||batchOf(c,t.batchId)?.label||'')+' · '+t.name+' · '+t.status,cast:false,open:()=>c.navigate(cubeTest(t)?'strength':'specimens',cubeTest(t)?t.id:'test-'+t.id)}))
-  ];
+    ...(c.data.sessions as Row[]).filter(s=>s.status!=='Cancelled').map(s=>({date:s.actualDate||s.date,title:s.name,kind:'Casting',detail:[s.time,s.location].filter(Boolean).join(' · '),done:s.status==='Complete',open:()=>c.navigate('casting',s.id)})),
+    ...(c.data.tests as Row[]).map(t=>({date:t.testDate||t.plannedDate,title:(serial(c,t)||batchOf(c,t.batchId)?.label||'')+' · '+t.name,kind:'Test',detail:[t.plannedAge?'Day '+t.plannedAge:'',t.status].filter(Boolean).join(' · '),done:t.status!=='Planned',open:()=>c.navigate(cubeTest(t)?'strength':'specimens',cubeTest(t)?t.id:'test-'+t.id)})),
+    ...(c.data.research as Row[]).filter(r=>r.category==='Lab task').map(r=>({date:r.due,title:r.name,kind:'Task',detail:[r.observedAt,c.data.team.find(m=>m.email===r.assignee)?.name,r.status].filter(Boolean).join(' · '),done:r.status==='Completed',open:()=>task(day,r)}))
+  ].filter(e=>e.date).sort((a,b)=>a.date.localeCompare(b.date)||Number(a.done)-Number(b.done)||a.detail.localeCompare(b.detail));
   const onDay=events.filter(e=>e.date===day);
-  return <section className="cube-calendar"><div className="track-top"><button className="icon-btn" aria-label="Previous month" onClick={()=>move(-1)}><ChevronLeft/></button>
+  const overdue=events.filter(e=>e.date<today()&&!e.done&&e.kind!=='Casting');
+  const next=events.find(e=>e.date>day&&!e.done);
+  const entry=(e:typeof events[number],i:number)=><button key={i} className="agenda-entry" onClick={e.open}>
+    <i className={e.kind==='Task'?'task-dot':e.kind==='Test'?'test-dot':''}/>
+    <span><strong>{e.title}</strong><small>{[e.date!==day?formatDate(e.date):'',e.kind,e.detail].filter(Boolean).join(' · ')}</small></span><ChevronRight size={16}/>
+  </button>;
+  return <section className={'cube-calendar'+(home?' home-calendar':'')}><div className="month-panel"><div className="track-top"><button className="icon-btn" aria-label="Previous month" onClick={()=>move(-1)}><ChevronLeft/></button>
     <b>{formatDate(month+'-01',{month:'long',year:'numeric'})}</b>
     <button className="icon-btn" aria-label="Next month" onClick={()=>move(1)}><ChevronRight/></button></div>
     <div className="cube-dates">{['Mo','Tu','We','Th','Fr','Sa','Su'].map(d=><small key={d}>{d}</small>)}
@@ -92,14 +109,22 @@ export function LabCalendar({c,casting}:{c:Context;casting:(day:string)=>void}){
       const date=month+'-'+String(i+1).padStart(2,'0');
       const entries=events.filter(e=>e.date===date);
       return <button key={date} aria-label={date+' '+entries.map(e=>e.title).join(', ')} aria-pressed={date===day} onClick={()=>pick(date)}>{i+1}
-        <span>{entries.some(e=>e.cast)&&<i/>}{entries.some(e=>!e.cast)&&<i className="test-dot"/>}</span></button>
+        <span>{entries.some(e=>e.kind==='Casting')&&<i/>}{entries.some(e=>e.kind==='Test')&&<i className="test-dot"/>}{entries.some(e=>e.kind==='Task')&&<i className="task-dot"/>}</span></button>
     })}</div>
-    <div className="track-controls"><span><i/> Casting</span><span><i className="test-dot"/> Testing</span><button className="track-link" onClick={()=>pick(today())}>Today</button></div>
-    <b>{formatDate(day)}</b>
-    {!onDay.length&&<p>No events on this day.</p>}
-    {onDay.map((e,i)=><div key={i}><button className="track-link" onClick={e.open}>{e.cast?'Casting':'Test'} · {e.title}</button></div>)}
-    <div className="track-controls"><button className="button secondary" onClick={()=>casting(day)}>Schedule casting</button>
-    <button className="button primary" onClick={()=>strengthForm(c,true,undefined,undefined,day)}>Schedule test</button></div>
+    <div className="track-controls"><span><i/> Casting</span><span><i className="test-dot"/> Testing</span><span><i className="task-dot"/> Tasks</span><button className="track-link" onClick={()=>pick(today())}>Today</button></div>
+    </div>
+    <div className="agenda-panel">
+      <div className="track-top"><h2>{day===today()?'Today':formatDate(day,{weekday:'long'})} · {formatDate(day,{day:'numeric',month:'short'})}</h2>
+        <button className="track-link" onClick={()=>task(day)}>+ Add task</button></div>
+      <div className="agenda-items">
+        {onDay.map(entry)}
+        {!onDay.length&&<p>Nothing scheduled for this day.</p>}
+        {next&&<button className="track-link" onClick={()=>pick(next.date)}>Next up · {formatDate(next.date)} · {next.title}</button>}
+        {day===today()&&overdue.length>0&&<details><summary>Overdue tests and tasks ({overdue.length})</summary>{overdue.map(entry)}</details>}
+      </div>
+      <div className="track-controls"><button className="button secondary" onClick={()=>casting(day)}>Schedule casting</button>
+      <button className="button primary" onClick={()=>strengthForm(c,true,undefined,undefined,day)}>Schedule test</button></div>
+    </div>
   </section>
 }
 
@@ -116,7 +141,7 @@ export function Strength(c:Context){
     <div className="track-controls"><button className="track-link" onClick={()=>c.navigate('compare')}>Compare designs →</button>
     <button className="track-link" onClick={()=>c.navigate('specimens','tests-complete')}>All test records</button></div>
     {batch&&<section className="cube-card"><b>{batchName(batch)} · {batch.castCubeCount} cubes</b>
-      <div className="track-controls"><button className="track-link" onClick={()=>photos(c,batch)}>Add casting photos</button><button className="track-link" onClick={()=>c.navigate('today')}>Back to designs</button>
+      <div className="track-controls"><button className="track-link" onClick={()=>photos(c,batch)}>Add casting photos</button><button className="track-link" onClick={()=>c.navigate('tracker')}>Back to designs</button>
       <button className="track-link" onClick={()=>c.navigate('strength')}>Show all batches</button></div>
       <div className="track-scroll"><table><thead><tr><th>Cube serial</th><th>Age</th><th>Test date</th></tr></thead><tbody>
         {tests.map(t=><tr key={t.id}><th><button className="track-link" onClick={()=>c.navigate('strength',t.id)}>{serial(c,t)}</button></th><td>{t.actualAge??t.plannedAge} days</td><td>{formatDate(t.testDate||t.plannedDate)}</td></tr>)}

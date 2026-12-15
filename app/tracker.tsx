@@ -46,7 +46,7 @@ export function Tracker(c:Context & {page:string}){
     const saved=await c.api('/imports/'+p.file.id+'/commit',post({data:{
       job:p.job,included:rows.map(r=>r.order),units,specimens:Number(form.get('count')),name:p.file.name
     }}));
-    choose(saved.id);await c.load();review(undefined);c.navigate('today')
+    choose(saved.id);await c.load();review(undefined);c.navigate('tracker')
   }
   const picker=<label className="button primary pick-sheet"><ArrowUpFromLine size={17}/>{plan?'Import another file':'Choose Design-Expert file'}
     <input aria-label="Choose Design-Expert file" type="file" accept=".dpdx,.dxpx" disabled={!!busy} onChange={e=>{
@@ -165,7 +165,7 @@ function Board({c,plan,compare}:{c:Context;plan:Row;compare:boolean}){
   const visible=lines.filter(l=>matches(l,filter));
   return <>
     <div className="track-top"><p><b>{cast} of {lines.length} cast</b> · {lines.filter(l=>l.status==='Remaining').length} remaining · {lines.filter(l=>l.status==='Tested').length} tested</p>
-    <button className="track-link" onClick={()=>c.navigate(compare?'today':'compare')}>{compare?'Back to designs':'Compare results →'}</button></div>
+    <button className="track-link" onClick={()=>c.navigate(compare?'tracker':'compare')}>{compare?'Back to designs':'Compare results →'}</button></div>
     <progress aria-label="Casting progress" value={cast} max={lines.length||1}/>
     {compare?<><div className="track-controls">{metrics.size>0&&<>
       <label>Compare<select value={key} onChange={e=>{pick(e.target.value);lower(false)}}>{[...metrics].map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>

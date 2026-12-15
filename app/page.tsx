@@ -7,6 +7,7 @@ import {Strength} from './strength';
 import {GeoTools} from './geo-tools';
 import {JoinTeam,guestSession} from './guest';
 import {Tracker} from './tracker';
+import {LabHome} from './lab-home';
 import { Today } from './today';
 import { ProjectActivity } from './activity';
 import { ProjectSearch, type SearchItem } from './project-search';
@@ -50,7 +51,8 @@ const nav=[
 ];
 const destinations=nav.flatMap(group=>group.links);
 const primaryNavigation=[
-  {id:'today',title:'Designs',icon:LayoutGrid,pages:['today']},
+  {id:'today',title:'Today',icon:CalendarDays,pages:['today']},
+  {id:'tracker',title:'Designs',icon:LayoutGrid,pages:['tracker']},
   {id:'casting',title:'Casting',icon:CalendarDays,pages:['casting','specimens','lab-records','hub-lab']},
   {id:'strength',title:'Results',icon:Activity,pages:['strength','compare','analysis','doe-results','validation','hub-analysis']},
   {id:'documents',title:'Files',icon:FolderOpen,pages:['documents','library','publish','hub-evidence']},
@@ -76,7 +78,7 @@ const destinationDetails:Record<string,string>={
   analysis:'Plot test readings and compare batches.',healing:'Compare calibrated crack measurements and recovery observations.',optimise:'Rank feasible candidates across competing responses.',validation:'Compare frozen predictions with independent results.',sustainability:'Compare sourced batch costs and carbon inventories.',
   documents:'Upload a file and check what was read from it.',library:'Connect objectives, reference papers and findings.',activity:'Find recent changes and record history.',integrity:'Resolve missing inputs and inspect research warnings.',publish:'Export data, figures and evidence together.',
 };
-const titles=Object.fromEntries([...destinations,...nav.map(group=>({id:group.home,title:group.label})),{id:'today',title:'Designs'},{id:'strength',title:'Cube strength'},{id:'compare',title:'Compare results'},{id:'journal',title:'Lab journal'},{id:'settings',title:'Project settings'},{id:'tools',title:'Lab tools'}].map(link=>[link.id,link.title]));
+const titles=Object.fromEntries([...destinations,...nav.map(group=>({id:group.home,title:group.label})),{id:'today',title:'Today'},{id:'tracker',title:'Designs'},{id:'strength',title:'Cube strength'},{id:'compare',title:'Compare results'},{id:'journal',title:'Lab journal'},{id:'settings',title:'Project settings'},{id:'tools',title:'Lab tools'}].map(link=>[link.id,link.title]));
 
 export default function Home() {
   const [path,setPath]=useState({page:'today',id:''});
@@ -159,7 +161,7 @@ export default function Home() {
   const context:Context={data,editable:true,api,load,navigate,id:path.id,token,persona,download,setDialog,setModal,notify:(text,error=false)=>setNotice({text,error}),save:async (kind,values,row,reason)=>{
     const result=await api('/records/'+kind+(row?'/'+row.id:''),post({data:values,expected:row?.revision,reason},row?'PATCH':'POST'));await load();setNotice({text:row?'Revision saved.':'Record saved.'});return result;
   }};
-  const navPage=path.page==='strength'?<Strength key={path.id} {...context}/>:(path.page==='tools'||path.page.startsWith('hub-'))?<StageHome page={path.page} navigate={navigate}/>:['today','compare'].includes(path.page)?<Tracker {...context} page={path.page}/>:path.page==='journal'?<Today {...context}/>:path.page==='casting'?<Casting {...context}/>:path.page==='designs'?<Designs {...context}/>:path.page==='plan'?<Materials {...context}/>:path.page==='specimens'?<Specimens {...context}/>:['analysis','healing','validation'].includes(path.page)?<Analysis key={path.page} {...context} initialTab={path.page==='healing'?'Healing':path.page==='validation'?'Confirmation':'Results'}/>:path.page==='doe-results'?<DoeResults key={path.id} {...context}/>:path.page==='activity'?<ProjectActivity {...context}/>:path.page==='settings'?<Team {...context}/>:['mix','activator','doe','optimise','sustainability'].includes(path.page)?<ScienceTools key={path.page} {...context} tool={path.page}/>:<ResearchLibrary key={path.page} {...context} section={path.page}/>;
+  const navPage=path.page==='today'?<LabHome {...context}/>:path.page==='strength'?<Strength key={path.id} {...context}/>:(path.page==='tools'||path.page.startsWith('hub-'))?<StageHome page={path.page} navigate={navigate}/>:['tracker','compare'].includes(path.page)?<Tracker {...context} page={path.page}/>:path.page==='journal'?<Today {...context}/>:path.page==='casting'?<Casting {...context}/>:path.page==='designs'?<Designs {...context}/>:path.page==='plan'?<Materials {...context}/>:path.page==='specimens'?<Specimens {...context}/>:['analysis','healing','validation'].includes(path.page)?<Analysis key={path.page} {...context} initialTab={path.page==='healing'?'Healing':path.page==='validation'?'Confirmation':'Results'}/>:path.page==='doe-results'?<DoeResults key={path.id} {...context}/>:path.page==='activity'?<ProjectActivity {...context}/>:path.page==='settings'?<Team {...context}/>:['mix','activator','doe','optimise','sustainability'].includes(path.page)?<ScienceTools key={path.page} {...context} tool={path.page}/>:<ResearchLibrary key={path.page} {...context} section={path.page}/>;
   const searchItems:SearchItem[]=searchOpen?[
     ...destinations.filter(link=>link.id!=='activity').map(link=>({id:'',page:link.id,set:'Workspace',title:link.title,search:link.search})),
     ...data.designs.map((row:Row)=>({id:row.id,page:'designs',set:'Mix design',title:row.code+' · '+row.name})),
@@ -214,7 +216,7 @@ export default function Home() {
         {primaryNavigation.map(({id,title,icon:Icon,pages})=><button key={id} aria-current={pages.includes(path.page)?'page':undefined} onClick={()=>navigate(id)}><Icon size={18}/>{title}</button>)}
       </nav>
       <main className="content">
-        {!['today','compare'].includes(path.page)&&<div className="lab-trail"><button onClick={()=>navigate('today')}>Designs</button><ChevronRight size={14}/>
+        {!['today','compare'].includes(path.page)&&<div className="lab-trail"><button onClick={()=>navigate('today')}>Today</button><ChevronRight size={14}/>
         {tools.includes(path.page)&&<><button onClick={()=>navigate('tools')}>Lab tools</button><ChevronRight size={14}/></>}
         {path.id?<button onClick={()=>navigate(path.page)}>{titles[path.page]}</button>:titles[path.page]}</div>}
         {navPage}</main>

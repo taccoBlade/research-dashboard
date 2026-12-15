@@ -57,3 +57,27 @@
 @media(max-width:980px){.strength-layout{grid-template-columns:minmax(0,1fr)}.cube-calendar,.cube-card{padding:12px}.mobile-stage-nav.lab-mobile-nav{grid-template-columns:repeat(4,1fr)}}
 
 .cube-photos figure{margin:0}.cube-photos figcaption{padding:6px;font-weight:600}
+.lab-start{width:100%;max-width:1260px;margin:auto}
+.lab-start h1{font:600 clamp(2rem,4vw,3rem)/1 var(--headline);margin:0 0 18px}
+.lab-start h2,.agenda-panel h2{font:600 1.55rem/1.1 var(--headline);margin:0}
+.lab-start>h2{margin:24px 0 12px}
+.cube-calendar.home-calendar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);max-width:none;padding:0}
+.home-calendar .month-panel,.home-calendar .agenda-panel{padding:20px;min-width:0}
+.home-calendar .agenda-panel{border-left:1px solid var(--line)}
+.home-calendar .month-panel .track-controls,.agenda-panel .track-controls{margin:12px 0 0}
+.cube-calendar i.task-dot{background:#c98a34;border-radius:1px;transform:rotate(45deg)}
+.agenda-panel{display:flex;flex-direction:column;min-width:0}
+.agenda-items{flex:1;max-height:310px;overflow:auto;margin-top:12px;overflow-wrap:anywhere}
+.agenda-items summary{cursor:pointer;color:var(--blue);padding:10px 0}
+.agenda-items .track-link{text-align:left}
+.agenda-entry,.lab-links button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;color:var(--text);background:transparent;border:0;width:100%;padding:13px 3px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.agenda-entry small,.lab-links small{display:block;color:var(--muted);margin-top:4px;line-height:1.35}
+.lab-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.lab-links button{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px}
+.lab-links svg:first-child{color:var(--blue)}
+.lab-links button:hover,.agenda-entry:hover{background:var(--soft);border-color:var(--blue)}
+.lab-links button svg:last-child{color:var(--quiet)}
+.mobile-stage-nav.lab-mobile-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:1000px){.lab-links{grid-template-columns:repeat(2,minmax(0,1fr))}.home-calendar .month-panel,.home-calendar .agenda-panel{padding:13px}.cube-calendar .track-controls{gap:8px;font-size:.85rem}}
+@media(max-width:780px){.cube-calendar.home-calendar{grid-template-columns:minmax(0,1fr)}.home-calendar .agenda-panel{border:0;border-top:1px solid var(--line)}.home-calendar .cube-dates button{height:38px}.lab-links button{padding:12px;gap:8px}.lab-links button svg:last-child{display:none}.lab-links button small{font-size:.76rem}.agenda-panel .button{padding:9px;font-size:.83rem}}
+.toast[role=status]{pointer-events:none}.toast[role=status] button{pointer-events:auto}
