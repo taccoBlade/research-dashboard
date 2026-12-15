@@ -95,6 +95,37 @@ class LaboratoryWorkflow(unittest.TestCase):
                 self.assertEqual(latest["healingDays"],7)
                 self.assertAlmostEqual(latest["widthReductionMm"],0.3)
 
+    def test_cube_schedule_strength_and_photos(self):
+        from PIL import Image
+        with TestClient(app) as client:
+            def create(kind, data):
+                response=client.post("/records/"+kind,json={"data":data})
+                self.assertEqual(response.status_code,200,response.text)
+                return response.json()
+            day=create("sessions",{"name":"Cube day","date":"2026-01-01"})
+            design=create("designs",{"name":"Cube mix","source":"Manual","code":"STR-001"})
+            batch=create("batches",{"label":"STR-B1","sessionId":day["id"],"designId":design["id"],
+                "actualDate":day["date"],"actual":"100 g binder","status":"Cast"})
+            data={"cubeSerial":"STR-C1","name":"Compressive strength","batchId":batch["id"],
+                  "unit":"MPa","status":"Planned","plannedDate":"2026-01-08","expectedStrength":"30"}
+            test=create("tests",data)
+            self.assertEqual(client.post("/records/tests",json={"data":data}).status_code,409)
+            reading=dict(status="Recorded",testDate="2026-01-08",pace=2,paceUnit="kN/s",value=32)
+            url="/records/tests/"+test["id"]
+            self.assertEqual(client.patch(url,json={"data":dict(reading,pace=-1),"expected":1}).status_code,422)
+            result=client.patch(url,json={"data":reading,"expected":1}).json()
+            self.assertEqual((result["actualAge"],result["pace"],result["expectedStrength"]),(7,2,30))
+            image=io.BytesIO()
+            Image.new("RGB",(3,3)).save(image,"PNG")
+            for group in ["Materials","Cubes","Machine reading","After test"]:
+                cast=group in ["Materials","Cubes"]
+                r=client.post("/files",data={"purpose":"photo" if cast else "equipment","batch":batch["id"],
+                    "target":day["id"] if cast else test["id"],"photoGroup":group},files={"file":("cube.png",image.getvalue())})
+                self.assertEqual(r.status_code,200,r.text)
+                self.assertEqual(r.json()["photoGroup"],group)
+                if not cast:
+                    self.assertEqual(r.json()["specimen"],test["specimenId"])
+
     def test_native_doe_import_preserves_reference_readings_without_creating_tests(self):
         from backend.chitosan_study import pilot_xml
         source=pilot_xml(["0","0.1","0.3","0.5"],2,17)
@@ -128,11 +159,13 @@ class LaboratoryWorkflow(unittest.TestCase):
             before=client.get("/workspace").json()
             self.assertEqual(client.post(url,json={"data":payload}).status_code,422)
             self.assertEqual(client.get("/workspace").json()["sessions"],before["sessions"])
-            payload["cast"]["actual"]="Binder 100 g"
+            saved_day=client.post("/records/sessions",json={"data":{"date":"2026-01-01","name":"Scheduled day"}}).json()
+            payload["cast"].update(actual="Binder 100 g",sessionId=saved_day["id"])
             cast=client.post(url,json={"data":payload})
             self.assertEqual(cast.status_code,200,cast.text)
             batch=cast.json()[0]
             self.assertEqual(batch["status"],"Cast")
+            self.assertEqual(batch["sessionId"],saved_day["id"])
             self.assertEqual(client.post(url,json={"data":payload}).status_code,409)
             state=client.get("/workspace").json()
             design=next(d for d in state["designs"] if d["id"]==batch["designId"])

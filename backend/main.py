@@ -150,12 +150,12 @@ def invite(change:Change,user=Depends(identity)):
     return {"ok":True}
 
 @app.post("/files")
-def upload(file:UploadFile=File(...), purpose:str=Form(...), target:str=Form(""), batch:str=Form(""), specimen:str=Form(""), caption:str=Form(""), altText:str=Form(""), user=Depends(identity)):
+def upload(photoGroup:str=Form(""), file:UploadFile=File(...), purpose:str=Form(...), target:str=Form(""), batch:str=Form(""), specimen:str=Form(""), caption:str=Form(""), altText:str=Form(""), user=Depends(identity)):
     if purpose not in {"photo","import","method","material","equipment","reference","doe-results"}:
         fail("Choose a supported attachment type.")
     filename=Path((file.filename or "").replace("\\","/")).name
     data=file.file.read(files.MAX_BYTES+1)
-    media=files.inspect(filename,data,purpose=="photo")
+    media=files.inspect(filename,data,purpose=="photo" or bool(photoGroup))
     caption, altText = caption.strip(), altText.strip()
     if max(len(caption),len(altText))>1000:
         fail("Keep the caption and alt text to 1,000 characters each.")
@@ -183,6 +183,16 @@ def upload(file:UploadFile=File(...), purpose:str=Form(...), target:str=Form("")
         if purpose=="doe-results" and target:
             need(state,"doePlans",target)
         attributes=dict(sha256=digest,purpose=purpose,target=target,batch=batch,specimen=specimen,caption=caption,altText=altText)
+        if photoGroup:
+            allowed={"photo":{"Cubes","Materials","Casting"},"equipment":{"After test","Machine reading"}}
+            if photoGroup not in allowed.get(purpose,set()):
+                fail("Choose a matching photo category.")
+            if purpose=="equipment":
+                test=need(state,"tests",target)
+                if test.get("status")!="Recorded":
+                    fail("Save the reading before adding test photos.")
+                attributes.update(batch=test["batchId"],specimen=test.get("specimenId") or "")
+            attributes["photoGroup"]=photoGroup
         existing=next((row for row in state["files"] if all(row.get(key,"")==value for key,value in attributes.items())),None)
         if existing:
             return existing

@@ -1,6 +1,7 @@
 'use client';
 import {useState} from 'react';
 import {ArrowUpFromLine, Check, FileSpreadsheet, Plus, Trophy} from 'lucide-react';
+import {photos,strengthForm} from './strength';
 import {field,select,today,type Context} from './screens';
 import {post,formatDate,type Row} from './ui';
 
@@ -98,20 +99,22 @@ function Board({c,plan,compare}:{c:Context;plan:Row;compare:boolean}){
   });
   const cast=lines.filter(l=>['Cast','Tested'].includes(l.status)).length;
   function mark({run,batch}:Line){
+    const days=(c.data.sessions as Row[]).filter(s=>!['Complete','Cancelled'].includes(s.status)&&s.date<=today());
+    const session=!batch&&days.length?[select('sessionId','Existing casting day (optional)',days.map(s=>({value:s.id,label:formatDate(s.date)+' · '+s.name})))]:[];
     c.setDialog({title:'Mark run '+run.order+' as cast',hint:sheet.factors.map(f=>f.name+' '+run.factorValues[f.name]+' '+f.unit).join(' · '),
-      fields:[field('date','Casting date','date',true,today()),{...field('actual','What did you weigh?','textarea',true,batch?.actual),placeholder:'Enter the actual amounts and units'}],
-      submit:'Mark as cast',save:async ({date,actual})=>{
+      fields:[...session,field('date','Actual casting date','date',true,today()),{...field('actual','What did you weigh?','textarea',true,batch?.actual),placeholder:'Enter the actual amounts and units'}],
+      submit:'Mark as cast',save:async ({date,actual,sessionId})=>{
         if(date>today())throw new Error('Choose today or an earlier date.');
         if(batch)await c.save('batches',{status:'Cast',actualDate:date,actual},batch,'Cast from the design tracker');
         else{
-          await c.api('/doe/'+plan.id+'/schedule',post({data:{orders:[run.order],block:run.block,cast:{date,actual}}}));
+          await c.api('/doe/'+plan.id+'/schedule',post({data:{orders:[run.order],block:run.block,cast:{date,actual,sessionId}}}));
           await c.load();
         }
       }});
   }
   function record({run,batch}:Line){
     if(!batch)return;
-    const choices=sheet.responses;
+    const choices=sheet.responses.filter(f=>!/crack|healing/i.test(f.name));
     const options=choices.map(f=>({label:label(f),value:f.id}));
     const fields=choices.length?[select('response','Test',options,true,choices.length===1?choices[0].id:'')]:[field('name','Test name','text',true)];
     const specimens=(c.data.specimens as Row[]).filter(s=>s.batchId===batch.id);
@@ -142,7 +145,7 @@ function Board({c,plan,compare}:{c:Context;plan:Row;compare:boolean}){
     add(JSON.stringify([t.name,t.unit,t.actualAge,t.protocolId||'',t.protocolRevision||0]),
       [t.name,t.unit,'Day '+t.actualAge,method&&method+' v'+t.protocolRevision].filter(Boolean).join(' · '),l.run.order,t.value);
   }
-  for(const r of sheet.responses)for(const l of lines){
+  for(const r of sheet.responses.filter(f=>!/crack|healing/i.test(f.name)))for(const l of lines){
     const raw=l.run.sourceResponses?.[r.id];
     if(raw?.trim())add('file-'+r.id,'From file · '+label(r),l.run.order,Number(raw));
   }
@@ -171,7 +174,11 @@ function Board({c,plan,compare}:{c:Context;plan:Row;compare:boolean}){
         <th><button className="track-link" onClick={()=>c.navigate('doe','run-'+l.id)}>#{l.run.order}</button></th>
         {compare?<><td><b>{Number(rankings[i].mean.toPrecision(6))}</b></td><td>{rankings[i].count}</td></>:<>
           <td><b>{l.status}</b>{l.tests.map(t=><small key={t.id} className="track-reading">{t.name} · {t.value} {t.unit}</small>)}{l.batch?.actualDate&&<small>{formatDate(l.batch.actualDate)}</small>}</td>
-          <td>{l.status==='Remaining'&&!plan.result.splitPlot?<button className="track-link" onClick={()=>mark(l)}><Check size={15}/> Mark cast</button>:['Cast','Tested'].includes(l.status)?<button className="track-link" onClick={()=>record(l)}><Plus size={15}/> Add result</button>:<button className="track-link" onClick={()=>c.navigate('doe','run-'+l.id)}>Review run</button>}</td>
+          <td>{['Cast','Tested'].includes(l.status)&&l.batch&&<div className="cube-actions">
+          <button className="track-link" onClick={()=>photos(c,l.batch!)}>Photos</button>
+          <button className="track-link" onClick={()=>strengthForm(c,true,l.batch)}>Schedule test</button>
+          <button className="track-link" onClick={()=>strengthForm(c,false,l.batch)}>Record strength</button>
+        </div>}{l.status==='Remaining'&&!plan.result.splitPlot?<button className="track-link" onClick={()=>mark(l)}><Check size={15}/> Mark cast</button>:['Cast','Tested'].includes(l.status)?<button className="track-link" onClick={()=>record(l)}>Other test</button>:<button className="track-link" onClick={()=>c.navigate('doe','run-'+l.id)}>Review run</button>}</td>
         </>}
         {sheet.factors.map(f=><td key={f.id}>{l.run.factorValues[f.name]}</td>)}<td>{l.run.block}</td>
       </tr>)}</tbody></table>{!compare&&!visible.length&&<p>No rows in this view.</p>}</div>}

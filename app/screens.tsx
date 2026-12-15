@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowDownToLine, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, FlaskConical, PackageSearch, Plus, QrCode, Search, Upload, X } from 'lucide-react';
 import { Chip, Empty, FileImage, Label, Scanner, Section, TextLink, formatDate, initials, options, post, short, type Api, type Dialog, type Field, type Navigate, type Row, type Workspace } from './ui';
+import {LabCalendar,photos as photosForBatch,scheduleDay} from './strength';
 import { HistoryButton } from './activity';
 export { Designs } from './designs';
 import { BatchDetails, CastingMaterials, CuringPanel, openBatchAmounts, ResearchChain, specimenFields, StrengthTarget } from './trace';
@@ -85,8 +86,7 @@ export function Comments({c,kind,row}:{c:Context;kind:string;row:Row}){
   return comments.length?<div className="comments">{comments.map((item:Row)=><div className="activity-row" key={item.id}><span className="avatar">{initials(item.actor)}</span><div><b>{item.actor}</b><small>{formatDate(item.at)}</small><p>{item.text}</p></div></div>)}</div>:null;
 }
 export function Casting(c:Context){
-  const [view,setView]=useState('List');
-  const [month,setMonth]=useState(()=>today().slice(0,7));
+  const [view,setView]=useState('Calendar');
   const session=find(c,'sessions',c.id);
   const selectedBatch=c.id.startsWith('batch-')?find(c,'batches',c.id.slice(6)):undefined;
   const open=()=>launch(c,'sessions','Schedule casting',sessionFields(c).filter(item=>['name','date','time','location','assignees','notes'].includes(item.key)),undefined,undefined,row=>c.navigate('casting',row.id));
@@ -114,6 +114,7 @@ export function Casting(c:Context){
         <div className="workspace-actions">
           {c.editable&&secondary('Plan quantities',()=>openBatchAmounts(c,batch,'plannedAmounts'))}
           {c.editable&&secondary('Record weighed amounts',()=>openBatchAmounts(c,batch,'actualAmounts'))}
+          <TextLink onClick={()=>photosForBatch(c,batch)}>Cube and material photos</TextLink>
           <TextLink onClick={()=>c.navigate('casting','batch-'+batch.id)}>Batch details</TextLink>
         </div>
         {(specimens.length>0||c.editable)&&<details className="batch-more"><summary>Specimens, tests and batch settings</summary>
@@ -128,14 +129,12 @@ export function Casting(c:Context){
     <Section title="After casting"><div className="section-body inline-actions">
       {secondary('Record or view tests',()=>c.navigate('specimens'))}
       {secondary('Open Design-Expert results',()=>{const plans=[...new Set(batches.map((row:Row)=>row.doePlanId).filter(Boolean))];c.navigate('doe-results',plans.length===1?'plan-'+plans[0]:'');})}
-      {secondary('Track crack healing',()=>c.navigate('healing'))}
+
     </div></Section>
     <details className="other-doe"><summary>Comments and history</summary><div className="section-body"><RecordActions c={c} kind="sessions" row={session}/><Comments c={c} kind="sessions" row={session}/></div></details></>;
   }
-  const first=new Date(month+'-01T12:00:00');
-  const shift=(offset:number)=>{const value=new Date(first);value.setMonth(value.getMonth()+offset);setMonth(value.getFullYear()+'-'+String(value.getMonth()+1).padStart(2,'0'));};
-  return <><Head title="Casting" subtitle="Schedule a day or open its batches, quantities and photos.">{c.editable&&addButton('Schedule casting',open)}</Head><Section title={view==='Calendar'?formatDate(month+'-01',{month:'long',year:'numeric'}):'Casting sessions'} action={<div className="segment">{['List','Calendar'].map(name=><button key={name} className={view===name?'selected':''} onClick={()=>setView(name)}>{name}</button>)}</div>}>
-  {view==='List'?sessions.length?<Table columns={['Session','Casting date','Batches','Status']} rows={sessions} render={row=>[row.name,formatDate(row.date),c.data.batches.filter((batch:Row)=>batch.sessionId===row.id).length,<Chip key="s">{row.status}</Chip>]} onClick={row=>c.navigate('casting',row.id)}/>:<Empty title="No casting sessions" text="Plan your first day in the lab."/>:<div className="calendar"><div className="calendar-controls"><button className="icon-btn" aria-label="Previous month" onClick={()=>shift(-1)}><ChevronLeft/></button><button className="icon-btn" aria-label="Next month" onClick={()=>shift(1)}><ChevronRight/></button></div><div className="month-grid">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day=><b key={day}>{day}</b>)}{Array.from({length:(first.getDay()+6)%7},(_,index)=><span key={'blank'+index}/>)}{Array.from({length:new Date(first.getFullYear(),first.getMonth()+1,0).getDate()},(_,index)=>{const date=month+'-'+String(index+1).padStart(2,'0');return <div key={date} className="day-cell"><small>{index+1}</small>{sessions.filter(row=>row.date===date).map(row=><button key={row.id} onClick={()=>c.navigate('casting',row.id)}>{row.name}</button>)}</div>;})}</div></div>}</Section></>;
+  return <><Head title="Casting" subtitle="Schedule a day or open its batches, quantities and photos.">{c.editable&&addButton('Schedule casting',open)}</Head><Section title={view==='Calendar'?'Casting and testing':'Casting sessions'} action={<div className="segment">{['List','Calendar'].map(name=><button key={name} className={view===name?'selected':''} onClick={()=>setView(name)}>{name}</button>)}</div>}>
+  {view==='List'?sessions.length?<Table columns={['Session','Casting date','Batches','Status']} rows={sessions} render={row=>[row.name,formatDate(row.date),c.data.batches.filter((batch:Row)=>batch.sessionId===row.id).length,<Chip key="s">{row.status}</Chip>]} onClick={row=>c.navigate('casting',row.id)}/>:<Empty title="No casting sessions" text="Plan your first day in the lab."/>:<LabCalendar c={c} casting={day=>scheduleDay(c,day)}/>}</Section></>;
 }
 
 function newSpecimen(c:Context,batchId=''){

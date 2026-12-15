@@ -84,8 +84,14 @@ def router(identity, change_model, add_job):
                     fail("This row already has a batch. Refresh the tracker.",409)
                 day=casting.get("date")
                 date_value(day,"Casting date")
-                session=next((r for r in state["sessions"] if r.get("date")==day
-                              and r.get("name")=="Casting "+day and r.get("status") not in {"Complete","Cancelled"}),None)
+                session_id=casting.get("sessionId")
+                if session_id:
+                    session=need(state,"sessions",session_id)
+                    if session.get("date")!=day and session.get("actualDate")!=day:
+                        fail("Choose the matching casting day or leave the selection empty.")
+                else:
+                    session=next((r for r in state["sessions"] if r.get("date")==day
+                                  and r.get("name")=="Casting "+day and r.get("status") not in {"Complete","Cancelled"}),None)
                 if not session:
                     session=update(state,"sessions",{"date":day,"name":"Casting "+day,"status":"In progress"},user)
             else:

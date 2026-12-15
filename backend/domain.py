@@ -11,7 +11,7 @@ EDITABLE = {
     "specimens": {"batchId","label","geometry","curing","notes","dimensions","condition","status","demouldedOn"},
     "runs":{"disposition","deviation"},
     "curingEvents":{"specimenId","method","startDate","endDate","temperature","humidity","environment","observations","deviation","fileId"},
-    "tests": {"specimenId","batchId","name","plannedAge","plannedDate","testDate","status","value","unit","notes","protocolId","instrument","load","area","uncertainty","instrumentId","templateId","readings"},
+    "tests": {"pace","paceUnit","expectedStrength","specimenId","batchId","name","plannedAge","plannedDate","testDate","status","value","unit","notes","protocolId","instrument","load","area","uncertainty","instrumentId","templateId","readings"},
     "lots": {"name","code","supplier","notes","fileId","category","properties"},
     "protocols": {"name","objective","ages","method","verified","fileId"},
     "research":{"name","category","status","notes","due","observedAt","assignee","targetKind","targetId","links","ambient","fileId","followUp","deviation"},
@@ -139,6 +139,31 @@ def update(state, kind, data, actor, previous=None, expected=None, reason=""):
             fail("Choose a supported linked record type.")
         need(state,values["targetKind"],values["targetId"])
     if kind == "tests":
+        if data.get("cubeSerial") is not None:
+            serial=str(data["cubeSerial"]).strip()
+            if not serial or len(serial)>100:
+                fail("Enter a cube serial code up to 100 characters.")
+            batch=need(state,"batches",values["batchId"])
+            if batch.get("status")!="Cast":
+                fail("Mark this batch as cast first.")
+            cube=next((r for r in state["specimens"] if r["label"].casefold()==serial.casefold()),None)
+            if cube and (cube["batchId"]!=batch["id"] or cube.get("geometry") not in ("Cube","",None)):
+                fail("That serial belongs to another batch or specimen type.",409)
+            if not cube:
+                cube=update(state,"specimens",{"batchId":batch["id"],"label":serial,"geometry":"Cube","status":"Cast"},actor)
+            if previous and previous.get("specimenId")!=cube["id"]:
+                fail("The scheduled cube cannot be changed.",409)
+            values["specimenId"]=cube["id"]
+            if not previous and any(t.get("specimenId")==cube["id"] and t["name"]==values["name"] and t["status"] in ("Planned","Recorded") for t in state["tests"]):
+                fail("This cube already has a strength test. Open it in Results.",409)
+        if values.get("pace") not in ("",None):
+            values["pace"]=number(values["pace"],"Loading rate",True)
+            if values.get("paceUnit") not in ("kN/s","kN/min","MPa/s","MPa/min","N/s"):
+                fail("Choose a loading rate unit.")
+        if values.get("expectedStrength") not in ("",None):
+            values["expectedStrength"]=number(values["expectedStrength"],"Expected strength",True)
+            if values.get("unit")!="MPa":
+                fail("Expected strength uses MPa.")
         for field,collection in (("instrumentId","instruments"),("templateId","testTemplates")):
             if values.get(field) and (not previous or previous.get(field)!=values[field]):
                 values[field+"Revision"]=need(state,collection,values[field])["revision"]

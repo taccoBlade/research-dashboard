@@ -35,3 +35,25 @@
 .track-scroll thead th:first-child{min-width:52px}
 .track-scroll .track-reading{max-width:215px;white-space:normal;color:var(--green);font-weight:600}
 .tracker .track-top h1{overflow-wrap:anywhere}
+
+.strength-layout{display:grid;grid-template-columns:minmax(300px,2fr) minmax(0,3fr);gap:20px;align-items:start}
+.cube-calendar,.cube-card{background:var(--paper);padding:18px;border:1px solid var(--line);border-radius:14px;min-width:0;overflow-wrap:anywhere}
+.cube-calendar{max-width:780px;width:100%;margin:0 auto}
+.cube-card{margin:14px 0}
+.cube-card h3,.cube-card .track-controls{margin:6px 0}
+.cube-dates{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center;margin-top:14px}
+.cube-dates button{display:grid;place-items:center;height:44px;background:var(--soft);color:var(--text);border:1px solid transparent;border-radius:7px;padding:3px;font-weight:650}
+.cube-dates button[aria-pressed=true],.cube-dates button:hover{border-color:var(--blue);background:var(--blue-dim)}
+.cube-calendar i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--blue);margin:0 2px}
+.cube-calendar i.test-dot{background:var(--green);border-radius:1px}
+.cube-dates span{display:flex;height:8px}
+.cube-actions{display:flex;flex-wrap:wrap;max-width:210px;gap:0 12px}
+.cube-photos{padding:16px;max-height:68vh;overflow:auto}
+.cube-photos section{border-top:1px solid var(--line);padding:14px 0}
+.cube-photos .photo-grid{margin-top:12px}
+.cube-photos .photo-picker{position:relative;display:inline-flex;overflow:hidden;cursor:pointer}
+.photo-picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.photo-picker:focus-within{outline:2px solid var(--blue)}
+@media(max-width:980px){.strength-layout{grid-template-columns:minmax(0,1fr)}.cube-calendar,.cube-card{padding:12px}.mobile-stage-nav.lab-mobile-nav{grid-template-columns:repeat(4,1fr)}}
+
+.cube-photos figure{margin:0}.cube-photos figcaption{padding:6px;font-weight:600}
