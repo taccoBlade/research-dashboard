@@ -6,7 +6,7 @@ from fastapi.responses import Response
 from .chitosan_study import TITLE, pilot, pilot_xml
 from .files import get as read_original
 
-from .domain import actor_details, event, fail, need, now, update, version, check_revision
+from .domain import date_value, actor_details, event, fail, need, now, update, version, check_revision
 from .integrity import checks
 from .store import connect, read, save
 from .tools import TOOLS
@@ -74,7 +74,22 @@ def router(identity, change_model, add_job):
             plan=need(state,"doePlans",id)
             if plan.get("archived"):
                 fail("Restore the archived design before scheduling.",409)
-            session=need(state,"sessions",change.data.get("sessionId"))
+            casting=change.data.get("cast")
+            if casting is not None:
+                orders=change.data.get("orders")
+                if (not plan["result"].get("nativeFormat") or not isinstance(casting,dict)
+                        or not isinstance(orders,list) or len(orders)!=1 or type(orders[0]) is not int):
+                    fail("Choose one imported row to mark as cast.")
+                if any(b.get("doePlanId")==id and b.get("doeOrder")==orders[0] for b in state["batches"]):
+                    fail("This row already has a batch. Refresh the tracker.",409)
+                day=casting.get("date")
+                date_value(day,"Casting date")
+                session=next((r for r in state["sessions"] if r.get("date")==day
+                              and r.get("name")=="Casting "+day and r.get("status") not in {"Complete","Cancelled"}),None)
+                if not session:
+                    session=update(state,"sessions",{"date":day,"name":"Casting "+day,"status":"In progress"},user)
+            else:
+                session=need(state,"sessions",change.data.get("sessionId"))
             if session.get("status") in {"Complete","Cancelled"}:
                 fail("Choose an open casting session.")
             block=change.data.get("block")
@@ -112,6 +127,12 @@ def router(identity, change_model, add_job):
                     code=f"DOE-{id[:6].upper()}-{treatment:03}"
                     design=update(state,"designs",{"name":f"{plan['name']} · Treatment {treatment}","code":code,"source":"DOE","runId":str(treatment),"fields":{name:{"value":value,"unit":units[name]} for name,value in run["factorValues"].items()},"doePlanId":id,"doeOrder":treatment,"sourceFile":plan.get("sourceFile"),"sourceRow":treatment if plan.get("sourceFile") else None,"comparison":"Control" if any(item.get("treatment",item["standard"])==treatment and item.get("control") for item in output["runs"]) else "","notes":"Factor design. Confirm the complete mix quantities before casting."},user)
                 result.append(update(state,"batches",{"sessionId":session["id"],"designId":design["id"],"label":f"{design['code']}-B{run['batchReplicate']}","specimenCount":run["plannedSpecimens"],"notes":f"{run['block']} · run {run['order']} · standard {run['standard']}"+(" · control" if run.get("control") else ""),"doePlanId":id,"doeOrder":run["order"],"doeStandard":run["standard"],"doeBlock":run["block"],"sourceFile":plan.get("sourceFile")},user))
+            if casting is not None:
+                if len(result)!=1:
+                    fail("Choose an available row.",409)
+                batch=result[0]
+                result[0]=update(state,"batches",{"actualDate":day,"actual":casting.get("actual"),"status":"Cast"},
+                                 user,batch,batch["revision"],"Cast from the design tracker")
             save(conn,state)
         return result
 

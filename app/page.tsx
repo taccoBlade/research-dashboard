@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { Activity, ArrowDownToLine, History, Cuboid, CalendarDays, ChevronDown, ChevronRight, ClipboardCheck, FlaskConical, FolderOpen, LayoutGrid, Menu, Moon, PackageSearch, PanelLeft, Search, Settings, Sun, X, Beaker, BookOpen, ScanLine, ShieldCheck, SlidersHorizontal, DraftingCompass, FileUp, Sprout } from 'lucide-react';
 import { Casting, Designs, Materials, Specimens, type Context } from './screens';
+import {Tracker} from './tracker';
 import { Today } from './today';
 import { ProjectActivity } from './activity';
 import { ProjectSearch, type SearchItem } from './project-search';
@@ -47,9 +48,9 @@ const nav=[
 ];
 const destinations=nav.flatMap(group=>group.links);
 const primaryNavigation=[
-  {id:'today',title:'Today',icon:LayoutGrid,pages:['today']},
+  {id:'today',title:'Designs',icon:LayoutGrid,pages:['today']},
   {id:'casting',title:'Casting',icon:CalendarDays,pages:['casting','specimens','lab-records','hub-lab']},
-  {id:'analysis',title:'Results',icon:Activity,pages:['analysis','doe-results','validation','hub-analysis']},
+  {id:'compare',title:'Results',icon:Activity,pages:['compare','analysis','doe-results','validation','hub-analysis']},
   {id:'healing',title:'Crack healing',short:'Healing',icon:ScanLine,pages:['healing']},
   {id:'documents',title:'Files',icon:FolderOpen,pages:['documents','library','publish','hub-evidence']},
 ];
@@ -57,7 +58,7 @@ const tools=['designs','mix','plan','activator','doe','specimens','lab-records',
 
 function StageHome({page,navigate}:{page:string;navigate:(page:string)=>void}){
   const group=nav.find(item=>item.home===page);
-  if(page==='tools') return <div className="stage-home"><h1>Lab tools</h1>
+  if(page==='tools') return <div className="stage-home"><h1>Lab tools</h1><button className="track-link" onClick={()=>navigate('journal')}>Lab journal and schedule</button>
     <div className="task-groups">{nav.map(section=><section key={section.home}><h2>{section.label}</h2>
       <div className="destination-list">{section.links.map(({id,title,icon:Icon})=>
         <button key={id} onClick={()=>navigate(id)}><span className="destination-icon"><Icon size={20}/></span><span><b>{title}</b><small>{destinationDetails[id]}</small></span><ChevronRight size={17}/></button>
@@ -74,7 +75,7 @@ const destinationDetails:Record<string,string>={
   analysis:'Plot test readings and compare batches.',healing:'Compare calibrated crack measurements and recovery observations.',optimise:'Rank feasible candidates across competing responses.',validation:'Compare frozen predictions with independent results.',sustainability:'Compare sourced batch costs and carbon inventories.',
   documents:'Upload a file and check what was read from it.',library:'Connect objectives, reference papers and findings.',activity:'Find recent changes and record history.',integrity:'Resolve missing inputs and inspect research warnings.',publish:'Export data, figures and evidence together.',
 };
-const titles=Object.fromEntries([...destinations,...nav.map(group=>({id:group.home,title:group.label})),{id:'today',title:'Today'},{id:'settings',title:'Project settings'},{id:'tools',title:'Lab tools'}].map(link=>[link.id,link.title]));
+const titles=Object.fromEntries([...destinations,...nav.map(group=>({id:group.home,title:group.label})),{id:'today',title:'Designs'},{id:'compare',title:'Results'},{id:'journal',title:'Lab journal'},{id:'settings',title:'Project settings'},{id:'tools',title:'Lab tools'}].map(link=>[link.id,link.title]));
 
 export default function Home() {
   const [path,setPath]=useState({page:'today',id:''});
@@ -146,7 +147,7 @@ export default function Home() {
   const context:Context={data,editable:true,api,load,navigate,id:path.id,token,persona,download,setDialog,setModal,notify:(text,error=false)=>setNotice({text,error}),save:async (kind,values,row,reason)=>{
     const result=await api('/records/'+kind+(row?'/'+row.id:''),post({data:values,expected:row?.revision,reason},row?'PATCH':'POST'));await load();setNotice({text:row?'Revision saved.':'Record saved.'});return result;
   }};
-  const navPage=(path.page==='tools'||path.page.startsWith('hub-'))?<StageHome page={path.page} navigate={navigate}/>:path.page==='today'?<Today {...context}/>:path.page==='casting'?<Casting {...context}/>:path.page==='designs'?<Designs {...context}/>:path.page==='plan'?<Materials {...context}/>:path.page==='specimens'?<Specimens {...context}/>:['analysis','healing','validation'].includes(path.page)?<Analysis key={path.page} {...context} initialTab={path.page==='healing'?'Healing':path.page==='validation'?'Confirmation':'Results'}/>:path.page==='doe-results'?<DoeResults key={path.id} {...context}/>:path.page==='activity'?<ProjectActivity {...context}/>:path.page==='settings'?<Team {...context}/>:['mix','activator','doe','optimise','sustainability'].includes(path.page)?<ScienceTools key={path.page} {...context} tool={path.page}/>:<ResearchLibrary key={path.page} {...context} section={path.page}/>;
+  const navPage=(path.page==='tools'||path.page.startsWith('hub-'))?<StageHome page={path.page} navigate={navigate}/>:['today','compare'].includes(path.page)?<Tracker {...context} page={path.page}/>:path.page==='journal'?<Today {...context}/>:path.page==='casting'?<Casting {...context}/>:path.page==='designs'?<Designs {...context}/>:path.page==='plan'?<Materials {...context}/>:path.page==='specimens'?<Specimens {...context}/>:['analysis','healing','validation'].includes(path.page)?<Analysis key={path.page} {...context} initialTab={path.page==='healing'?'Healing':path.page==='validation'?'Confirmation':'Results'}/>:path.page==='doe-results'?<DoeResults key={path.id} {...context}/>:path.page==='activity'?<ProjectActivity {...context}/>:path.page==='settings'?<Team {...context}/>:['mix','activator','doe','optimise','sustainability'].includes(path.page)?<ScienceTools key={path.page} {...context} tool={path.page}/>:<ResearchLibrary key={path.page} {...context} section={path.page}/>;
   const searchItems:SearchItem[]=searchOpen?[
     ...destinations.filter(link=>link.id!=='activity').map(link=>({id:'',page:link.id,set:'Workspace',title:link.title,search:link.search})),
     ...data.designs.map((row:Row)=>({id:row.id,page:'designs',set:'Mix design',title:row.code+' · '+row.name})),
@@ -201,7 +202,7 @@ export default function Home() {
         {primaryNavigation.map(({id,title,short,icon:Icon,pages})=><button key={id} aria-current={pages.includes(path.page)?'page':undefined} onClick={()=>navigate(id)}><Icon size={18}/>{short||title}</button>)}
       </nav>
       <main className="content">
-        {path.page!=='today'&&<div className="lab-trail"><button onClick={()=>navigate('today')}>Today</button><ChevronRight size={14}/>
+        {!['today','compare'].includes(path.page)&&<div className="lab-trail"><button onClick={()=>navigate('today')}>Designs</button><ChevronRight size={14}/>
         {tools.includes(path.page)&&<><button onClick={()=>navigate('tools')}>Lab tools</button><ChevronRight size={14}/></>}
         {path.id?<button onClick={()=>navigate(path.page)}>{titles[path.page]}</button>:titles[path.page]}</div>}
         {navPage}</main>

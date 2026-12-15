@@ -122,6 +122,21 @@ class LaboratoryWorkflow(unittest.TestCase):
             again=client.post("/imports/"+file["id"]+"/commit",json={"data":request})
             self.assertEqual(again.json()["id"],plan["id"])
             self.assertEqual(client.get("/doe/"+plan["id"]+"/native").content,source)
+            run=plan["result"]["runs"][0]
+            url="/doe/"+plan["id"]+"/schedule"
+            payload={"orders":[run["order"]],"block":run["block"],"cast":{"date":"2026-01-01","actual":""}}
+            before=client.get("/workspace").json()
+            self.assertEqual(client.post(url,json={"data":payload}).status_code,422)
+            self.assertEqual(client.get("/workspace").json()["sessions"],before["sessions"])
+            payload["cast"]["actual"]="Binder 100 g"
+            cast=client.post(url,json={"data":payload})
+            self.assertEqual(cast.status_code,200,cast.text)
+            batch=cast.json()[0]
+            self.assertEqual(batch["status"],"Cast")
+            self.assertEqual(client.post(url,json={"data":payload}).status_code,409)
+            state=client.get("/workspace").json()
+            design=next(d for d in state["designs"] if d["id"]==batch["designId"])
+            self.assertEqual({k:v["value"] for k,v in design["fields"].items()},run["factorValues"])
             invalid=client.post("/files",data={"purpose":"doe-results"},files={"file":("invalid.dpdx",b"Invalid")})
             self.assertEqual(invalid.status_code,422)
             uploaded=client.post("/files",data={"purpose":"doe-results","target":plan["id"]},files={"file":("processed.dpdx",source)})
