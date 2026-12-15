@@ -130,7 +130,7 @@ export default function Home() {
     }catch(error){setNotice({text:(error as Error).message,error:true});}
   }
 
-  if(authLoaded&&auth&&!token) return <main className="login-shell"><div className="brand"><span className="brand-icon"><FlaskConical/></span><div><b>CastLab</b><small>Research workspace</small></div></div><h1>Sign in to your lab.</h1><p>Use the email address invited to the research project.</p><form onSubmit={async event=>{event.preventDefault();const form=new FormData(event.currentTarget);const email=String(form.get('email'));const {error}=await auth!.auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:location.origin}});setNotice({text:error?error.message:'Check your email for a sign-in link.',error:!!error});}}><label><span>Email address</span><input name="email" type="email" required/></label><button className="button primary">Send sign-in link</button></form><Notifications message={notice} clear={()=>setNotice(null)}/></main>;
+  if(authLoaded&&auth&&!token) return <PasswordLogin client={auth}/>;
   if(!data) return <main className="login-shell"><div className="brand"><span className="brand-icon"><FlaskConical/></span><div><b>CastLab</b><small>Research workspace</small></div></div>{failure?<Empty title="Workspace is unavailable" text={failure} action={<button className="button primary" onClick={()=>load().catch(error=>setFailure(error.message))}>Retry</button>}/>:<p role="status">Opening the research workspaceâ€¦</p>}</main>;
 
   const context:Context={data,editable:true,api,load,navigate,id:path.id,token,persona,download,setDialog,setModal,notify:(text,error=false)=>setNotice({text,error}),save:async (kind,values,row,reason)=>{
@@ -198,4 +198,37 @@ export default function Home() {
       navigate={(page,id)=>{setSearchOpen(false);navigate(page,id);}}/></Modal>}
     <Notifications message={notice} clear={()=>setNotice(null)}/>
   </div>;
+}
+
+function PasswordLogin({client}:{client:NonNullable<typeof auth>}) {
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  return <main className="login-shell">
+    <div className="brand"><span className="brand-icon"><FlaskConical/></span><div><b>CastLab</b><small>Research workspace</small></div></div>
+    <h1>Sign in to your lab.</h1>
+    <p>Use your project email and password.</p>
+    <form onSubmit={async event=>{
+      event.preventDefault();
+      if(busy) return;
+      const form=new FormData(event.currentTarget);
+      setBusy(true);
+      setError('');
+      try {
+        const {error}=await client.auth.signInWithPassword({
+          email:String(form.get('email')).trim(),
+          password:String(form.get('password'))
+        });
+        if(error) setError(error.code==='invalid_credentials'?'Incorrect email or password. Please try again.':error.message);
+      } catch {
+        setError('Unable to connect. Check your connection and try again.');
+      } finally {
+        setBusy(false);
+      }
+    }}>
+      <label><span>Email address</span><input name="email" type="email" autoComplete="username" required/></label>
+      <label><span>Password</span><input name="password" type="password" autoComplete="current-password" required/></label>
+      {error&&<div role="alert">{error}</div>}
+      <button type="submit" disabled={busy} className="button primary">{busy?'Signing in…':'Sign in'}</button>
+    </form>
+  </main>;
 }
