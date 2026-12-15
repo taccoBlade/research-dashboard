@@ -1,15 +1,15 @@
 'use client';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Box, CheckCircle2, ChevronDown, CircleAlert, FlaskConical, X } from 'lucide-react';
-import QRCode from 'qrcode';
-import jsQR from 'jsqr';
+
+
 
 // Records have a shared immutable identity and domain-specific properties.
 export type Row = {id:string; revision:number; [field:string]:any};
 export type Member = {name:string;email:string};
 export type Workspace = Record<string,any> & {user:Member;team:Member[];demo:boolean};
 export type Field = {key:string; label:string; type?:string; options?:{value:string;label:string}[]; required?:boolean; placeholder?:string; value?:any};
-export type Dialog = {title:string; hint?:string; fields:Field[]; initial?:Record<string,any>; submit:string; save:(values:Record<string,any>)=>Promise<void>; extra?:ReactNode; draftKey?:string; baseRevision?:number};
+export type Dialog = {basics?:string[]; moreLabel?:string; title:string; hint?:string; fields:Field[]; initial?:Record<string,any>; submit:string; save:(values:Record<string,any>)=>Promise<void>; extra?:ReactNode; draftKey?:string; baseRevision?:number};
 export type Navigate = (page:string,id?:string)=>void;
 export type Api = (path:string,init?:RequestInit)=>Promise<any>;
 export const post = (body:unknown,method='POST'):RequestInit => ({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -67,17 +67,41 @@ export function Editor({dialog,onClose}:{dialog:Dialog;onClose:()=>void}) {
   useEffect(()=>{if(!dialog.draftKey)return;try{const stored=localStorage.getItem(dialog.draftKey);if(stored)setLocalDraft(JSON.parse(stored));}catch{/* Browser storage is optional. */}},[dialog.draftKey]);
   const stash=()=>{try{const draft={values:Object.fromEntries(dialog.fields.map(field=>[field.key,values[field.key]])),revision:dialog.baseRevision};localStorage.setItem(dialog.draftKey!,JSON.stringify(draft));setLocalDraft(draft);setDraftNote('Draft kept in this browser. Use the normal save button when connected.');}catch{setDraftNote('Browser storage is unavailable. Keep this form open until you can save.');}};
   const set=(key:string,value:unknown)=>setValues(previous=>({...previous,[key]:value}));
-  return <Modal title={dialog.title} hint={dialog.hint} onClose={()=>{if(!busy)onClose();}}><form onSubmit={async event=>{
-    event.preventDefault();setBusy(true);setError('');
-    try{await dialog.save(values);if(dialog.draftKey){try{localStorage.removeItem(dialog.draftKey);}catch{/* The server save succeeded. */}}onClose();}catch(error){setError((error as Error).message);}finally{setBusy(false);}
-  }}><div className="form-grid">{dialog.fields.map(field=>{const Wrapper=field.type==='multi'?'fieldset':'label';return <Wrapper key={field.key} className={['textarea','multi','file'].includes(field.type||'')?'wide':''}>
+  const basic=new Set(dialog.basics);
+  const test=dialog.basics&&dialog.fields.some(f=>f.key==='testDate');
+  const recorded=test&&values.status==='Recorded';
+  const formula=recorded&&[values.load,values.area].some(v=>v!==''&&v!=null);
+  if(test){
+    if(formula) ['load','area','protocolId'].forEach(key=>basic.add(key));
+    const keys=values.status==='Recorded'?['testDate','value','unit']:values.status==='Missed'?['notes']:['plannedDate','plannedAge'];
+    keys.forEach(key=>basic.add(key));
+  }
+  if(values.source==='DOE')basic.add('runId');
+  const fields=dialog.fields.filter(f=>!test||recorded||!['load','area','value','testDate'].includes(f.key)).map(f=>{
+    if(!test)return f;
+    const required=recorded?f.key==='testDate'||(formula?['load','area','protocolId']:['unit','value']).includes(f.key):values.status==='Missed'&&f.key==='notes';
+    return required?{...f,required:true}:f;
+  });
+  const main=fields.filter(f=>!dialog.basics||f.required||basic.has(f.key));
+  const more=fields.filter(f=>!main.includes(f));
+  const renderField=(field:Field)=>{const Wrapper=field.type==='multi'?'fieldset':'label';return <Wrapper key={field.key} className={['textarea','multi','file'].includes(field.type||'')?'wide':''}>
     {field.type==='multi'?<legend>{field.label}</legend>:<span>{field.label}{field.required&&<b> *</b>}</span>}
     {field.type==='textarea'?<textarea required={field.required} placeholder={field.placeholder} value={values[field.key]??''} onChange={event=>set(field.key,event.target.value)}/>:
     field.type==='select'?<div className="select-wrap"><select required={field.required} value={values[field.key]??''} onChange={event=>set(field.key,event.target.value)}><option value="">Select</option>{field.options?.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select><ChevronDown size={15}/></div>:
     field.type==='multi'?<div className="checkboxes">{field.options?.map(option=><label key={option.value}><input type="checkbox" checked={(values[field.key]||[]).includes(option.value)} onChange={event=>set(field.key,event.target.checked?[...(values[field.key]||[]),option.value]:(values[field.key]||[]).filter((value:string)=>value!==option.value))}/>{option.label}</label>)}</div>:
     field.type==='checkbox'?<input type="checkbox" checked={!!values[field.key]} onChange={event=>set(field.key,event.target.checked)}/>:
     <input type={field.type||'text'} step={field.type==='number'?'any':undefined} required={field.required} value={values[field.key]??''} placeholder={field.placeholder} onChange={event=>set(field.key,event.target.value)}/>}
-  </Wrapper>;})}</div>{dialog.extra}{dialog.draftKey&&<div className="draft-actions"><button type="button" className="button quiet" disabled={busy} onClick={stash}>Keep draft on this device</button>{localDraft&&<><button type="button" className="button secondary" onClick={()=>{setValues(current=>({...current,...localDraft.values}));setDraftNote(localDraft.revision!==dialog.baseRevision?'This draft came from an earlier record revision. Check the restored fields against the current record before saving.':'Draft restored. Review the readings before saving.');}}>Restore draft</button><button type="button" className="button quiet" onClick={()=>{localStorage.removeItem(dialog.draftKey!);setLocalDraft(null);setDraftNote('Local draft cleared.');}}>Clear local draft</button></>}{draftNote&&<p role="status">{draftNote}</p>}</div>}{error&&<p className="form-error" role="alert">{error}</p>}<footer className="dialog-footer"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Cancel</button><button className="button primary" disabled={busy}>{busy?'Saving…':dialog.submit}</button></footer></form></Modal>;
+  </Wrapper>;};
+  return <Modal title={dialog.title} hint={dialog.hint} onClose={()=>{if(!busy)onClose();}}><form onSubmit={async event=>{
+    event.preventDefault();setBusy(true);setError('');
+    if(test&&!recorded&&[values.value,values.area,values.load].some(v=>v!==''&&v!=null)&&!window.confirm('Only recorded tests keep readings. Save without the reading?')){
+      setBusy(false);return;
+    }
+    try{await dialog.save(values);if(dialog.draftKey){try{localStorage.removeItem(dialog.draftKey);}catch{/* The server save succeeded. */}}onClose();}catch(error){setError((error as Error).message);}finally{setBusy(false);}
+  }}><div className="form-grid">{main.map(renderField)}</div>
+  {more.length>0&&<details className="form-more"><summary>{dialog.moreLabel||'More details'} ({more.length})</summary>
+    <div className="form-grid">{more.map(renderField)}</div></details>}
+  {dialog.extra}{dialog.draftKey&&<div className="draft-actions"><button type="button" className="button quiet" disabled={busy} onClick={stash}>Keep draft on this device</button>{localDraft&&<><button type="button" className="button secondary" onClick={()=>{setValues(current=>({...current,...localDraft.values}));setDraftNote(localDraft.revision!==dialog.baseRevision?'This draft came from an earlier record revision. Check the restored fields against the current record before saving.':'Draft restored. Review the readings before saving.');}}>Restore draft</button><button type="button" className="button quiet" onClick={()=>{localStorage.removeItem(dialog.draftKey!);setLocalDraft(null);setDraftNote('Local draft cleared.');}}>Clear local draft</button></>}{draftNote&&<p role="status">{draftNote}</p>}</div>}{error&&<p className="form-error" role="alert">{error}</p>}<footer className="dialog-footer"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Cancel</button><button className="button primary" disabled={busy}>{busy?'Saving…':dialog.submit}</button></footer></form></Modal>;
 }
 
 export function FileImage({id,label,token,persona,onClick}:{id:string;label:string;token:string;persona:string;onClick?:()=>void}) {
@@ -91,7 +115,7 @@ export function FileImage({id,label,token,persona,onClick}:{id:string;label:stri
 }
 export function Label({row}:{row:Row}) {
   const [image,setImage]=useState('');
-  useEffect(()=>{QRCode.toDataURL(row.label,{width:230,margin:2}).then(setImage);},[row]);
+  useEffect(()=>{import('qrcode').then(({default:qr})=>qr.toDataURL(row.label,{width:230,margin:2})).then(setImage);},[row]);
   return <div className="print-label"><FlaskConical size={20}/><b>CASTLAB</b>{image&&<img src={image} alt={'QR code for '+row.label}/>}<strong>{row.label}</strong><p>{row.geometry||'Specimen'}</p><button className="button primary" onClick={()=>window.print()}>Print label</button></div>;
 }
 export function Scanner({choose}:{choose:(label:string)=>void}) {
@@ -112,6 +136,7 @@ export function Scanner({choose}:{choose:(label:string)=>void}) {
         const camera=video.current;
         if(!camera)return;
         camera.srcObject=stream;await camera.play();
+        const {default:jsQR}=await import('jsqr');
         const canvas=document.createElement('canvas');
         const context=canvas.getContext('2d',{willReadFrequently:true});
         const read=()=>{

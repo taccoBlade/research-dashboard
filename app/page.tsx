@@ -6,12 +6,17 @@ import { Casting, Designs, Materials, Specimens, type Context } from './screens'
 import { Today } from './today';
 import { ProjectActivity } from './activity';
 import { ProjectSearch, type SearchItem } from './project-search';
-import { Analysis, Team } from './research';
-import { DoeResults } from './doe-results';
-import { ScienceTools } from './science-tools';
-import { ResearchLibrary } from './library';
+import dynamic from 'next/dynamic';
+
+
+
 import { type Dialog, type Row, type Workspace, ApiError, Editor, Empty, Modal, Notifications, initials, post, request } from './ui';
 
+const Analysis=dynamic(()=>import('./research').then(m=>m.Analysis),{loading:()=> <p role="status">Opening page...</p>});
+const Team=dynamic(()=>import('./research').then(m=>m.Team),{loading:()=> <p role="status">Opening page...</p>});
+const ScienceTools=dynamic(()=>import('./science-tools').then(m=>m.ScienceTools),{loading:()=> <p role="status">Opening page...</p>});
+const ResearchLibrary=dynamic(()=>import('./library').then(m=>m.ResearchLibrary),{loading:()=> <p role="status">Opening page...</p>});
+const DoeResults=dynamic(()=>import('./doe-results').then(m=>m.DoeResults),{loading:()=> <p role="status">Opening page...</p>});
 const publicUrl=process.env.NEXT_PUBLIC_SUPABASE_URL;
 const publicKey=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const auth=publicUrl&&publicKey?createClient(publicUrl,publicKey):null;
@@ -52,17 +57,22 @@ const tools=['designs','mix','plan','activator','doe','specimens','lab-records',
 
 function StageHome({page,navigate}:{page:string;navigate:(page:string)=>void}){
   const group=nav.find(item=>item.home===page);
-  const links=page==='tools'?tools.flatMap(id=>destinations.filter(link=>link.id===id)):group?.links||[];
+  if(page==='tools') return <div className="stage-home"><h1>Lab tools</h1>
+    <div className="task-groups">{nav.map(section=><section key={section.home}><h2>{section.label}</h2>
+      <div className="destination-list">{section.links.map(({id,title,icon:Icon})=>
+        <button key={id} onClick={()=>navigate(id)}><span className="destination-icon"><Icon size={20}/></span><span><b>{title}</b><small>{destinationDetails[id]}</small></span><ChevronRight size={17}/></button>
+      )}</div></section>)}</div></div>;
+  const links=group?.links||[];
   const title=page==='tools'?'Lab tools':group?.label;
   return <div className="stage-home"><h1>{title}</h1><div className="destination-list">{links.map(({id,title,icon:Icon})=>
     <button key={id} onClick={()=>navigate(id)}><span className="destination-icon"><Icon size={20}/></span><span><b>{title}</b><small>{destinationDetails[id]}</small></span><ChevronRight size={17}/></button>
   )}</div></div>;
 }
 const destinationDetails:Record<string,string>={
-  plan:'Material lots, composition and research methods.',designs:'Register, compare and revise formulations.',mix:'Scale a reference mix to the specimens and batches you need.',activator:'Compare activator products and calculate NaOH quantities.',doe:'Generate a run matrix and send saved runs to casting.',
+  plan:'Material lots, composition and research methods.',designs:'Save a mix recipe or compare two mixes.',mix:'Scale a reference mix to the specimens and batches you need.',activator:'Compare activator products and calculate NaOH quantities.',doe:'Generate a run matrix and send saved runs to casting.',
   'doe-results':'Open a processed Design-Expert file and graph its responses.',casting:'Schedule the lab and open the journal for each casting day.',specimens:'Find specimen labels, curing records and original test readings.', 'lab-records':'Record instrument calibration, test templates, tasks and bulk readings.',
-  analysis:'Check data readiness, graph results and fit eligible models.',healing:'Compare calibrated crack measurements and recovery observations.',optimise:'Rank feasible candidates across competing responses.',validation:'Compare frozen predictions with independent results.',sustainability:'Compare sourced batch costs and carbon inventories.',
-  documents:'Upload originals and review source-located extraction.',library:'Connect objectives, reference papers and findings.',activity:'Find recent changes and record history.',integrity:'Resolve missing inputs and inspect research warnings.',publish:'Export data, figures and evidence together.',
+  analysis:'Plot test readings and compare batches.',healing:'Compare calibrated crack measurements and recovery observations.',optimise:'Rank feasible candidates across competing responses.',validation:'Compare frozen predictions with independent results.',sustainability:'Compare sourced batch costs and carbon inventories.',
+  documents:'Upload a file and check what was read from it.',library:'Connect objectives, reference papers and findings.',activity:'Find recent changes and record history.',integrity:'Resolve missing inputs and inspect research warnings.',publish:'Export data, figures and evidence together.',
 };
 const titles=Object.fromEntries([...destinations,...nav.map(group=>({id:group.home,title:group.label})),{id:'today',title:'Today'},{id:'settings',title:'Project settings'},{id:'tools',title:'Lab tools'}].map(link=>[link.id,link.title]));
 
@@ -131,7 +141,7 @@ export default function Home() {
   }
 
   if(authLoaded&&auth&&!token) return <PasswordLogin client={auth}/>;
-  if(!data) return <main className="login-shell"><div className="brand"><span className="brand-icon"><FlaskConical/></span><div><b>CastLab</b><small>Research workspace</small></div></div>{failure?<Empty title="Workspace is unavailable" text={failure} action={<button className="button primary" onClick={()=>load().catch(error=>setFailure(error.message))}>Retry</button>}/>:<p role="status">Opening the research workspace…</p>}</main>;
+  if(!data) return <main className="login-shell"><div className="brand"><span className="brand-icon"><FlaskConical/></span><div><b>CastLab</b><small>Research workspace</small></div></div>{failure?<Empty title="Workspace is unavailable" text={failure} action={<button className="button primary" onClick={()=>load().catch(error=>setFailure(error.message))}>Retry</button>}/>:<p role="status">Loading your lab records…</p>}</main>;
 
   const context:Context={data,editable:true,api,load,navigate,id:path.id,token,persona,download,setDialog,setModal,notify:(text,error=false)=>setNotice({text,error}),save:async (kind,values,row,reason)=>{
     const result=await api('/records/'+kind+(row?'/'+row.id:''),post({data:values,expected:row?.revision,reason},row?'PATCH':'POST'));await load();setNotice({text:row?'Revision saved.':'Record saved.'});return result;
@@ -190,7 +200,11 @@ export default function Home() {
       <nav className="mobile-stage-nav lab-mobile-nav" aria-label="Research workspace">
         {primaryNavigation.map(({id,title,short,icon:Icon,pages})=><button key={id} aria-current={pages.includes(path.page)?'page':undefined} onClick={()=>navigate(id)}><Icon size={18}/>{short||title}</button>)}
       </nav>
-      <main className="content">{navPage}</main>
+      <main className="content">
+        {path.page!=='today'&&<div className="lab-trail"><button onClick={()=>navigate('today')}>Today</button><ChevronRight size={14}/>
+        {tools.includes(path.page)&&<><button onClick={()=>navigate('tools')}>Lab tools</button><ChevronRight size={14}/></>}
+        {path.id?<button onClick={()=>navigate(path.page)}>{titles[path.page]}</button>:titles[path.page]}</div>}
+        {navPage}</main>
     </div>
     {dialog&&<Editor dialog={dialog} onClose={()=>setDialog(null)}/>}
     {modal&&<Modal title={modal.title} onClose={()=>setModal(null)}>{modal.body}</Modal>}

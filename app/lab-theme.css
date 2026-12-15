@@ -355,3 +355,26 @@
   .lab-mobile-nav button { font-size: .68rem; }
   .lab-quick-actions button { flex-direction: column; justify-content: center; text-align: center; }
 }
+
+/* Short forms and a guided first casting day */
+.form-more{margin:16px 0;border-block:1px solid var(--line)}
+.form-more summary{padding:14px 0;color:var(--blue);cursor:pointer;font-weight:650}
+.form-more[open] .form-grid{padding-bottom:18px}
+.lab-trail{display:flex;align-items:center;gap:8px;margin-bottom:16px;font-size:14px;color:var(--muted);flex-wrap:wrap}
+.lab-trail button{border:0;background:none;color:var(--blue);font:inherit;padding:5px 0}
+.lab-trail button:hover{text-decoration:underline}
+.task-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,335px),1fr));gap:24px;align-items:start}
+.task-groups h2,.first-steps h2{font:600 24px var(--headline);margin:0 0 12px}
+.first-steps{padding:22px;background:var(--paper);border:1px solid var(--line);border-radius:14px}
+.first-steps button{width:100%;border:none;border-top:1px solid var(--line);display:grid;grid-template-columns:46px 1fr auto;align-items:center;gap:12px;padding:15px 0;text-align:left;background:none;color:var(--text)}
+.first-steps strong{color:var(--green);text-align:center;background:var(--green-dim);border-radius:8px;padding:8px 0;font-size:13px}
+.first-steps small{display:block;color:var(--muted);margin-top:4px;line-height:1.4}
+.first-steps button:enabled:hover b{color:var(--blue);text-decoration:underline}
+.first-steps button:disabled{opacity:1;cursor:default;color:var(--muted)}
+.first-steps button:disabled strong{background:var(--soft);color:var(--muted)}
+@media(max-width:980px){
+  .lab-home .lab-quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lab-quick-actions button:nth-child(odd){border-left:0}
+  .lab-quick-actions button:nth-child(n+3){border-top:1px solid var(--line)}
+  .lab-quick-actions button span{overflow-wrap:anywhere}
+}

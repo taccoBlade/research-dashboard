@@ -127,24 +127,36 @@ def sync_runs(state):
                 "testIds":[test["id"] for test in tests]})
 
 
+def project_rows(conn, sql, project):
+    # Table names come only from the fixed schema. Keep record order within each kind.
+    query=" UNION ALL ".join(
+        f"SELECT '{kind}' AS kind,id,position,body FROM {table(kind)} WHERE project=?"
+        for kind in PARENTS
+    )
+    return conn.execute(sql(query+" ORDER BY kind,position"),(project,)*len(PARENTS))
+
+
 def read_entities(conn, sql, project, state, include_history=True):
-    for kind in PARENTS:
-        items=[json.loads(row[0]) for row in conn.execute(sql(f"SELECT body FROM {table(kind)} WHERE project=? ORDER BY position"),(project,))]
+    state.update({kind:[] for kind in PARENTS})
+    for kind,_,_,body in project_rows(conn,sql,project):
+        row=json.loads(body)
         if not include_history:
-            for row in items:
-                row.pop("history", None)
-        state[kind]=items
+            row.pop("history",None)
+        state[kind].append(row)
     return state
 
 
 def write_entities(conn, sql, project, state):
     sync_runs(state)
+    existing=defaultdict(dict)
+    for kind,key,position,body in project_rows(conn,sql,project):
+        existing[kind][key]=(position,body)
     for kind,parents in PARENTS.items():
         name=table(kind)
         columns=["project","id","position","body",*(id_column(key) for key in parents)]
         if kind in UNIQUE_LABELS:
             columns.append("normalized_label")
-        stored={row[0]:(row[1],row[2]) for row in conn.execute(sql(f"SELECT id,position,body FROM {name} WHERE project=?"),(project,))}
+        stored=existing[kind]
         for position,row in enumerate(state.get(kind,[])):
             body=pack(row)
             if stored.get(row["id"])==(position,body):
@@ -163,10 +175,17 @@ def write_entities(conn, sql, project, state):
         for item in report.get("analysisRefs",[]):
             conn.execute(sql("INSERT INTO lab_report_analysis VALUES (?,?,?,?) ON CONFLICT DO NOTHING"),
                          (project,report["id"],item["id"],item["revision"]))
+    linked=defaultdict(set)
+    query=" UNION ALL ".join(
+        f"SELECT '{parent}',evidence,target FROM lab_evidence_{parent.lower()} WHERE project=?"
+        for parent in sorted(SUPPORTED_EVIDENCE)
+    )
+    for parent,evidence,target in conn.execute(sql(query),(project,)*len(SUPPORTED_EVIDENCE)):
+        linked[parent].add((evidence,target))
     for parent in SUPPORTED_EVIDENCE:
         name="lab_evidence_"+parent.lower()
         desired={(row["id"],item["id"]) for row in state.get("evidence",[]) for item in row.get("links",[]) if item["kind"]==parent}
-        actual=set(conn.execute(sql(f"SELECT evidence,target FROM {name} WHERE project=?"),(project,)).fetchall())
+        actual=linked[parent]
         for evidence,target in actual-desired:
             conn.execute(sql(f"DELETE FROM {name} WHERE project=? AND evidence=? AND target=?"),(project,evidence,target))
         for evidence,target in desired-actual:

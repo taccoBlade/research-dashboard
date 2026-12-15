@@ -28,34 +28,52 @@ export function Today(c:Context){
     });
   };
 
+  const hasMix=c.data.designs.length>0;
+  const hasDay=sessions.length>0;
+  const hasBatch=c.data.batches.length>0;
+  const firstDay=next||sessions[sessions.length-1];
+  const start=!hasDay?()=>c.navigate('casting','new'):!hasMix?()=>c.navigate('designs','new'):()=>c.navigate('casting',firstDay.id);
+  const gettingStarted=!hasBatch&&c.editable;
   return <div className="lab-home">
     <header className="lab-heading">
       <div><h1>Today in the lab</h1><p>{formatDate(date,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p></div>
-      {c.editable&&<button className="button secondary" onClick={()=>c.navigate('casting','new')}><CalendarDays size={18}/> Schedule casting</button>}
+      {c.editable&&!gettingStarted&&<button className="button secondary" onClick={()=>c.navigate('casting','new')}><CalendarDays size={18}/> Schedule casting</button>}
     </header>
 
     <section className="lab-feature" aria-labelledby="lab-feature-title">
       <div className="lab-feature-photo" aria-hidden="true"/>
       <div className="lab-feature-body">
-        <h2 id="lab-feature-title">{next?.name||'No casting scheduled'}</h2>
-        <p className="lab-feature-status">{happening.length
+        <h2 id="lab-feature-title">{gettingStarted?(!hasDay?'Plan your first casting day':!hasMix?'Name your first mix':'Add your first batch'):next?.name||'No casting scheduled'}</h2>
+        <p className="lab-feature-status">{gettingStarted?(!hasDay?'Start with a name and date. You can fill in the rest later.':!hasMix?'A mix is the recipe you will use for casting. Start with a name and code.':'Open '+firstDay.name+' and choose Add batch to link your mix to the day.'):happening.length
           ? (happening.length===1?'Casting today':happening.length+' casting sessions today')+' / '+next?.status
           : next?'Next scheduled casting':'Add a casting day to plan your batches.'}</p>
-        {next&&<div className="lab-feature-meta">
+        {!gettingStarted&&next&&<div className="lab-feature-meta">
           <span><Clock3 size={16}/>{formatDate(happening.includes(next)&&next.actualDate===date?date:next.date,compactDate)}{next.time?' at '+next.time:''}</span>
           {next.location&&<span><MapPin size={16}/>{next.location}</span>}
         </div>}
         <div className="lab-feature-actions">
-          <button className="button feature-button" onClick={()=>c.navigate('casting',next?.id||'')}>
-            {next?'Open casting day':'Open casting schedule'}<ArrowRight size={18}/>
+          <button className="button feature-button" onClick={gettingStarted?start:()=>c.navigate('casting',next?.id||'')}>
+            {gettingStarted?(!hasDay?'Choose a date':!hasMix?'Create a mix':'Open casting day'):next?'Open casting day':'Open casting schedule'}<ArrowRight size={18}/>
           </button>
-          {next&&<small>{batchCount(next.id)} {batchCount(next.id)===1?'batch':'batches'}</small>}
+          {!gettingStarted&&next&&<small>{batchCount(next.id)} {batchCount(next.id)===1?'batch':'batches'}</small>}
         </div>
       </div>
       <span className="lab-image-caption">Concrete fracture study · Illustration</span>
     </section>
 
+    {gettingStarted?<section className="first-steps">
+      <h2>How to get started</h2>
+      {[
+        ['Plan a casting day','Choose when you will be in the lab.',hasDay,()=>c.navigate('casting',firstDay?.id||'new')],
+        ['Create a mix','Save the recipe you want to try.',hasMix,()=>c.navigate('designs',hasMix?'':'new')],
+        ['Add a batch','Connect a mix to a casting day.',false,hasDay&&hasMix?start:null],
+        ['Record a test','Enter a reading for a batch or a specimen.',false,null]
+      ].map(([title,description,done,go],i)=><button key={i} disabled={!go} onClick={typeof go==='function'?go:undefined}>
+        <strong>{done?'Done':i+1}</strong><span><b>{String(title)}</b><small>{String(description)}</small></span>{go&&<ChevronRight size={18}/>}
+      </button>)}
+    </section>:<>
     <nav className="lab-quick-actions" aria-label="Quick lab actions">
+      <button onClick={()=>c.navigate('specimens')}><ClipboardCheck size={19}/><span>Specimens &amp; tests</span><ChevronRight size={16}/></button>
       <button onClick={()=>c.navigate('specimens','scan')}><QrCode size={19}/><span>Scan specimen</span><ChevronRight size={16}/></button>
       <button onClick={()=>c.navigate('specimens',c.editable?'new':'')}><ClipboardCheck size={19}/><span>{c.editable?'Record test':'View tests'}</span><ChevronRight size={16}/></button>
       {c.editable&&sessions.length>0&&<button onClick={addPhotos}><Camera size={19}/><span>Add casting photos</span><ChevronRight size={16}/></button>}
@@ -77,7 +95,7 @@ export function Today(c:Context){
           <ChevronRight size={16}/>
         </button>):<Empty title="No tests scheduled" text="Add a test from a specimen or casting batch."/>}
       </Section>
-    </div>
+    </div></>}
     {recent.length>0&&<Section title="Recent changes" action={<TextLink onClick={()=>c.navigate('activity')}>Full activity</TextLink>}>
       {recent.map(row=><button className="today-change" key={row.id} onClick={()=>c.navigate('activity',row.id)}>
         <History size={17}/><span><b>{row.message}</b><small>{row.actor}</small></span><ChevronRight size={17}/>

@@ -22,6 +22,8 @@ export function Designs(c:Context){
   const design=find(c,'designs',designId);
   const spec=c.data.settings.fields as {name:string;unit:string}[];
   const open=(row?:Row)=>c.setDialog({
+    basics:['comparison'],moreLabel:'Mix quantities, method and notes',
+    hint:'Give your mix a name and a unique short code. You can add the recipe now or later.',
     title:row?'Revise concrete design':'Add concrete design',
     fields:[field('name','Design name','text',true),field('code','Design code','text',true),select('source','Design source',choices('Manual','DOE'),true,'Manual'),field('runId','DOE run ID (optional)'),select('protocolId','Protocol',options(c.data.protocols)),field('comparison','Comparison or control label'),...spec.map(item=>{const unit=row?.fields?.[item.name]?.unit??item.unit;return field('mix_'+item.name,item.name+(unit?' · '+unit:''));}),field('notes','Design notes','textarea'),...(row?[field('_reason','Change note (optional)','textarea')]:[])],
     initial:{...row,...Object.fromEntries(spec.map(item=>['mix_'+item.name,row?.fields?.[item.name]?.value??'']))},submit:row?'Save revision':'Create design',
