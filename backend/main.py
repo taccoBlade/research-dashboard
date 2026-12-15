@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import threading
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
@@ -238,6 +239,8 @@ def add_job(kind,payload,user):
         conn.execute(sql("INSERT INTO lab_jobs (id,project,actor,kind,payload,status) VALUES (?,?,?,?,?,'Queued')"),(id,PROJECT,user["email"],kind,json.dumps(payload)))
     if DEMO:
         process_one(id)
+    else:
+        threading.Thread(target=process_one,args=(id,),daemon=True).start()
     return {"id":id}
 
 @app.post("/imports/{id}",status_code=202)

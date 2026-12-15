@@ -1,15 +1,9 @@
 services:
   - type: web
     name: castlab-api
+    plan: free
     runtime: docker
     dockerfilePath: ./backend.Dockerfile
     healthCheckPath: /health
-    envVars:
-      - fromGroup: castlab-private
-  - type: worker
-    name: castlab-worker
-    runtime: docker
-    dockerfilePath: ./backend.Dockerfile
-    dockerCommand: python -m backend.worker
     envVars:
       - fromGroup: castlab-private
