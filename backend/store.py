@@ -40,9 +40,12 @@ def initialize():
         conn.execute("CREATE TABLE IF NOT EXISTS lab_workspace (id text primary key, body text not null)")
         conn.execute("CREATE TABLE IF NOT EXISTS lab_members (project text not null, email text not null, role text not null, name text not null, primary key(project,email))")
         conn.execute("CREATE TABLE IF NOT EXISTS lab_jobs (id text primary key, project text not null, actor text not null, kind text not null, payload text not null, status text not null, result text, attempts integer not null default 0, lease double precision not null default 0)")
+        conn.execute("CREATE TABLE IF NOT EXISTS lab_group_links (project text PRIMARY KEY,digest text NOT NULL,expires double precision NOT NULL)")
+        for table in ("lab_guests","lab_guest_tokens"):
+            conn.execute(f"CREATE TABLE IF NOT EXISTS {table} (project text NOT NULL,email text NOT NULL,digest text NOT NULL,expires double precision NOT NULL,PRIMARY KEY(project,digest))")
         relational_tables=create_tables(conn)
         if DATABASE_URL:
-            for table in ("lab_workspace", "lab_members", "lab_jobs", *relational_tables):
+            for table in ("lab_workspace", "lab_members", "lab_jobs","lab_group_links","lab_guests","lab_guest_tokens", *relational_tables):
                 conn.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
                 conn.execute(f"REVOKE ALL ON {table} FROM anon, authenticated")
         first_member = (os.getenv("LAB_FIRST_MEMBER_EMAIL") or os.getenv("LAB_OWNER_EMAIL", "")).strip().lower()

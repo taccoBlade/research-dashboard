@@ -1,4 +1,5 @@
 'use client';
+import {guestToken} from './guest';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Box, CheckCircle2, ChevronDown, CircleAlert, FlaskConical, X } from 'lucide-react';
 
@@ -18,6 +19,7 @@ export class ApiError extends Error {
 }
 export async function request(path:string,init:RequestInit={},token='',persona='') {
   const headers=new Headers(init.headers);
+  if(token==='guest')token=await guestToken();
   if(token) headers.set('Authorization','Bearer '+token);
   if(persona) headers.set('X-Demo-User',persona);
   const response=await fetch((process.env.NEXT_PUBLIC_LAB_API_URL || '/lab-api').replace(/\/$/,'')+path,{...init,headers,cache:'no-store'});

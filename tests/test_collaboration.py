@@ -12,6 +12,40 @@ from backend import main, store
 
 
 class ProjectCollaboration(unittest.TestCase):
+    def test_private_group_links(self):
+        email="owner@example.test"
+        owner={"Authorization":"Bearer account"}
+        guest_header={"X-CastLab":"guest"}
+        with tempfile.TemporaryDirectory() as directory, patch.object(store,"DATA",Path(directory)), TestClient(app,base_url="https://testserver") as client:
+            with store.connect() as conn:
+                store.add_member(conn,email,"Lab owner")
+            def roster(conn):
+                with patch.object(store,"DEMO",False):
+                    return store.members(conn)
+            with patch.object(main,"members",roster), patch.object(main,"DEMO",False), patch.dict(os.environ,{"SUPABASE_PUBLISHABLE_KEY":"key"}), patch.object(main.httpx,"get",return_value=httpx.Response(200,json={"email":email})):
+                def join(link,name):
+                    return client.post("/guest/join",headers=guest_header,json={"data":{"link":link,"name":name}})
+                self.assertEqual(client.post("/group-link").status_code,401)
+                self.assertEqual(join("wrong","Guest").status_code,403)
+                first=client.post("/group-link",headers=owner).json()["link"]
+                second=client.post("/group-link",headers=owner).json()["link"]
+                self.assertEqual(join(first,"New").status_code,403)
+                self.assertEqual(join(second,"lab owner").status_code,409)
+                joined=join(second,"Researcher")
+                self.assertEqual(joined.status_code,200,joined.text)
+                guest={"Authorization":"Bearer "+joined.json()["token"]}
+                workspace=client.get("/workspace",headers=guest).json()
+                self.assertEqual(workspace["user"]["name"],"Researcher")
+                self.assertNotIn(second,str(workspace))
+                self.assertEqual(client.post("/group-link",headers=guest).status_code,403)
+                self.assertEqual(client.post("/members",headers=guest,json={"data":{}}).status_code,403)
+                self.assertEqual(client.delete("/group-link",headers=owner).status_code,200)
+                self.assertEqual(join(second,"Later").status_code,403)
+                self.assertEqual(client.post("/guest/resume",headers=guest_header,json={"data":{}}).status_code,200)
+                self.assertEqual(client.post("/guest/remove",headers=owner,json={"data":workspace["user"]}).status_code,200)
+                self.assertEqual(client.get("/workspace",headers=guest).status_code,401)
+                self.assertEqual(client.post("/guest/resume",headers=guest_header,json={"data":{}}).status_code,401)
+
     def test_invited_members_share_access_and_keep_legacy_record_history(self):
         professor = "professor@example.test"
         assistant = "assistant@example.test"

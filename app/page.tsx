@@ -5,6 +5,7 @@ import { Activity, ArrowDownToLine, History, Cuboid, CalendarDays, ChevronDown, 
 import { Casting, Designs, Materials, Specimens, type Context } from './screens';
 import {Strength} from './strength';
 import {GeoTools} from './geo-tools';
+import {JoinTeam,guestSession} from './guest';
 import {Tracker} from './tracker';
 import { Today } from './today';
 import { ProjectActivity } from './activity';
@@ -89,18 +90,19 @@ export default function Home() {
   const [failure,setFailure]=useState('');
   const [menu,setMenu]=useState('');
   const [mobile,setMobile]=useState(false);
-  const [dark,setDark]=useState(false);
+  const [dark,setDark]=useState(true);
+  const [invitation,setInvitation]=useState('');
   const [searchOpen,setSearchOpen]=useState(false);
 
   useEffect(()=>{
-    const fn=()=>{const [page,id='']=location.hash.slice(1).split('/');setPath({page:page==='review'?'activity':Object.prototype.hasOwnProperty.call(titles,page)?page:'today',id});setMenu('');setMobile(false);};
+    const fn=()=>{const [page,id='']=location.hash.slice(1).split('/');setInvitation(page==='join'?id:'');setPath({page:page==='review'?'activity':Object.prototype.hasOwnProperty.call(titles,page)?page:'today',id});setMenu('');setMobile(false);};
     fn();window.addEventListener('hashchange',fn);
-    const theme=localStorage.getItem('castlab-theme')==='dark';setDark(theme);
+    const theme=localStorage.getItem('castlab-theme')!=='light';setDark(theme);
     return ()=>window.removeEventListener('hashchange',fn);
   },[]);
   useEffect(()=>{
     if(!auth)return;
-    const {data:subscription}=auth.auth.onAuthStateChange((_event,session)=>{setToken(session?.access_token||'');setAuthLoaded(true);});
+    const {data:subscription}=auth.auth.onAuthStateChange((_event,session)=>{setToken(session?.access_token||(localStorage.getItem('castlab-guest')?'guest':''));setAuthLoaded(true);});
     return ()=>subscription.subscription.unsubscribe();
   },[]);
   useEffect(()=>{document.documentElement.dataset.theme=dark?'dark':'light';},[dark]);
@@ -122,13 +124,13 @@ export default function Home() {
   const load=useCallback(async()=>{const state=await api('/workspace');setData(state);setFailure('');},[api]);
   useEffect(()=>{
     let active=true;
-    if(authLoaded&&(!auth||token))load().catch((error)=>{if(active)setFailure(error.message);});
+    if(authLoaded&&(!auth||token))load().catch((error)=>{if(active){setFailure(error.message);if(token==='guest'&&error.status===401){localStorage.removeItem('castlab-guest');setData(null);setToken('')}}});
     else if(authLoaded)setData(null);
     return ()=>{active=false;};
   },[authLoaded,load,token]);
   useEffect(()=>{
     if(!data)return;
-    const timer=setInterval(()=>{if(!document.hidden)load().catch(()=>{});},25000);
+    const timer=setInterval(()=>{if(!document.hidden)load().catch(e=>{if(token==='guest'&&e.status===401){localStorage.removeItem('castlab-guest');location.reload()}});},25000);
     return ()=>clearInterval(timer);
   },[data?.user.email,load]);
 
@@ -141,6 +143,16 @@ export default function Home() {
     }catch(error){setNotice({text:(error as Error).message,error:true});}
   }
 
+  useEffect(()=>{
+    if(token&&invitation){history.replaceState(null,'','/');setInvitation('')}
+  },[token,invitation]);
+  async function signOut(){
+    try{
+      if(token==='guest'){await guestSession('logout');location.replace('/')}
+      else await auth?.auth.signOut();
+    }catch(e){setNotice({text:(e as Error).message,error:true})}
+  }
+  if(authLoaded&&auth&&!token&&invitation)return <JoinTeam link={invitation} joined={()=>setToken('guest')}/>;
   if(authLoaded&&auth&&!token) return <PasswordLogin client={auth}/>;
   if(!data) return <main className="login-shell"><div className="brand"><span className="brand-icon"><FlaskConical/></span><div><b>CastLab</b><small>Research workspace</small></div></div>{failure?<Empty title="Workspace is unavailable" text={failure} action={<button className="button primary" onClick={()=>load().catch(error=>setFailure(error.message))}>Retry</button>}/>:<p role="status">Loading your lab records…</p>}</main>;
 
@@ -182,7 +194,7 @@ export default function Home() {
         {menu==='account'&&<div className="popover account-menu" onClick={event=>event.stopPropagation()}>
           <button onClick={()=>{setDark(!dark);localStorage.setItem('castlab-theme',dark?'light':'dark');setMenu('');}}>{dark?<Sun size={17}/>:<Moon size={17}/>} {dark?'Light theme':'Dark theme'}</button>
           {data.demo&&data.team.map(member=><button key={member.email} onClick={()=>{setPersona(member.email);setMenu('');}}>{member.name}</button>)}
-          {auth&&<button onClick={()=>auth.auth.signOut()}>Sign out</button>}
+          {auth&&<button onClick={signOut}>Sign out</button>}
         </div>}
       </div>
     </aside>

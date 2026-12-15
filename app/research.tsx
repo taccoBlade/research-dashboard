@@ -1,4 +1,5 @@
 'use client';
+import {GroupLink} from './guest';
 import { useState } from 'react';
 import { Activity, ArrowDownToLine, ClipboardCheck, FlaskConical, ShieldCheck, Users } from 'lucide-react';
 import { crackBaseline, HealingProgress } from './healing-progress';
@@ -7,6 +8,7 @@ import { addButton, choices, Comments, field, find, Head, launch, RecordActions,
 import { Chip, Empty, FileImage, Section, TextLink, formatDate, initials, options, post, short, type Row } from './ui';
 
 export function Team(c:Context){
+  const manage=!c.data.demo&&!c.data.user.email.endsWith('@guest.invalid');
   const invite=()=>c.setDialog({
     title:'Invite a collaborator',
     fields:[field('name','Name','text',true),field('email','Email address','email',true)],
@@ -26,14 +28,19 @@ export function Team(c:Context){
     },
   });
   return <><Head title="Project settings">{secondary('View project activity',()=>c.navigate('activity'))}</Head>
-    <Section title="Project team" subtitle="All invited collaborators can edit records and share files." action={!c.data.demo&&addButton('Invite collaborator',invite)}>
+    {manage&&<GroupLink c={c}/>}
+    <Section title="Project team" subtitle="All invited collaborators can edit records and share files." action={manage&&addButton('Invite collaborator',invite)}>
       {c.data.demo&&<p className="inline-info">Invitations are available in the connected private workspace.</p>}
       <div className="team-list">{c.data.team.map(member=><div key={member.email} className="member-row">
         <span className="avatar" aria-hidden="true">{initials(member.name)}</span>
-        <div><b>{member.name}{member.email===c.data.user.email&&' (You)'}</b>{!c.data.demo&&<small>{member.email}</small>}</div>
+        <div><b>{member.name}{member.email===c.data.user.email&&' (You)'}</b>{!c.data.demo&&<small>{member.email.endsWith('@guest.invalid')?'Guest':member.email}</small>}</div>
+        {manage&&member.email.endsWith('@guest.invalid')&&<button className="track-link" onClick={async()=>{
+          if(!confirm('Remove '+member.name+'? Disable the invite link too if you do not want them to rejoin.'))return;
+          try{await c.api('/guest/remove',post({data:{email:member.email}}));await c.load()}catch(e){c.notify((e as Error).message,true)}
+        }}>Remove guest</button>}
       </div>)}</div>
     </Section>
-    <Section title="Concrete design fields" action={secondary('Configure fields',configure)}>
+    <Section title="Concrete design fields"  action={secondary('Configure fields',configure)}>
       {c.data.settings.fields.length?<Table columns={['Field','Unit']} rows={c.data.settings.fields.map((item:{name:string;unit:string})=>({...item,id:item.name,revision:1}))} render={row=>[row.name,row.unit||'—']}/>:<Empty title="No custom fields" text="Add fields for the mix proportions and factors used in your experiment."/>}
     </Section>
   </>;

@@ -20,6 +20,7 @@ from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from . import guests
 from . import files
 from .design_expert import NATIVE_SUFFIXES, native_plan, parse_design_expert
 from .domain import actor_details, at_revision, check_revision, event, fail, find, need, now, update, version
@@ -54,6 +55,8 @@ def identity(authorization: str = Header(default=""), x_demo_user: str = Header(
         return persona
     if not authorization.startswith("Bearer "):
         fail("Sign in to open the research workspace.",401)
+    if authorization.startswith("Bearer guest_"):
+        return guests.guest_identity(authorization[7:])
     try:
         response=httpx.get(files.SUPABASE+"/auth/v1/user",headers={"apikey":os.environ["SUPABASE_PUBLISHABLE_KEY"],"Authorization":authorization},timeout=10)
     except httpx.HTTPError:
@@ -61,11 +64,20 @@ def identity(authorization: str = Header(default=""), x_demo_user: str = Header(
     if response.status_code!=200:
         fail("Your session has expired. Sign in again.",401)
     email=response.json().get("email","").lower()
+    if email.endswith("@guest.invalid"):
+        fail("Invalid account.",403)
     with connect() as conn:
         member=next((item for item in members(conn) if item["email"]==email),None)
     if not member:
         fail("Your account is not invited to this project.",403)
     return member
+
+def account_for_invites(user=Depends(identity)):
+    if DEMO:
+        fail("Team invitations require the private workspace.",403)
+    return user
+
+app.include_router(guests.router(account_for_invites,Change))
 
 @app.get("/health")
 def health():
@@ -128,6 +140,7 @@ def settings(change:Change,user=Depends(identity)):
 
 @app.post("/members")
 def invite(change:Change,user=Depends(identity)):
+    guests.require_account(user)
     if DEMO:
         fail("Invitations are available in the connected private workspace.")
     email=str(change.data.get("email","")).strip().lower()
