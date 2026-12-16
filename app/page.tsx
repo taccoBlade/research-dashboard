@@ -97,6 +97,10 @@ export default function Home() {
   const [searchOpen,setSearchOpen]=useState(false);
 
   useEffect(()=>{
+    const code=new URLSearchParams(location.search).get('invite');
+    if(location.pathname==='/join'){
+      history.replaceState(null,'',code&&/^[a-zA-Z0-9_-]{43}$/.test(code)?'/#join/'+code:'/#join/missing');
+    }
     const fn=()=>{const [page,id='']=location.hash.slice(1).split('/');setInvitation(page==='join'?id:'');setPath({page:page==='review'?'activity':Object.prototype.hasOwnProperty.call(titles,page)?page:'today',id});setMenu('');setMobile(false);};
     fn();window.addEventListener('hashchange',fn);
     const theme=localStorage.getItem('castlab-theme')!=='light';setDark(theme);
@@ -146,8 +150,8 @@ export default function Home() {
   }
 
   useEffect(()=>{
-    if(token&&invitation){history.replaceState(null,'','/');setInvitation('')}
-  },[token,invitation]);
+    if(token&&invitation&&(token!=='guest'||data)){history.replaceState(null,'','/');setInvitation('')}
+  },[token,invitation,data]);
   async function signOut(){
     try{
       if(token==='guest'){await guestSession('logout');location.replace('/')}
@@ -236,6 +240,7 @@ function PasswordLogin({client}:{client:NonNullable<typeof auth>}) {
     <div className="brand"><span className="brand-icon"><FlaskConical/></span><div><b>CastLab</b><small>Research workspace</small></div></div>
     <h1>Sign in to your lab.</h1>
     <p>Use your project email and password.</p>
+    <a className="track-link" href="/join">Joining the team? Open your invitation</a>
     <form onSubmit={async event=>{
       event.preventDefault();
       if(busy) return;

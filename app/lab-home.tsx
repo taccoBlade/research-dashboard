@@ -1,5 +1,7 @@
 'use client';
 import {ArrowUpRight,CalendarDays,ClipboardCheck,FolderOpen,LayoutGrid,SlidersHorizontal,ChartColumn} from 'lucide-react';
+import {GroupLink} from './guest';
+import {CalendarActions} from './calendar-actions';
 import type {Context} from './screens';
 import {LabCalendar,scheduleDay} from './strength';
 
@@ -14,7 +16,10 @@ const sections=[
 
 export function LabHome(c:Context){
   return <div className="lab-start">
-    <h1>Lab calendar</h1>
+    <div className="track-top lab-home-heading"><h1>Lab calendar</h1>
+      {!c.data.demo&&<div className="track-controls"><CalendarActions c={c}/>
+      {!c.data.user.email.endsWith('@guest.invalid')&&<button className="button secondary" onClick={()=>c.setModal({title:'Share team link',body:<GroupLink c={c}/>})}>Share team link</button>}</div>}
+    </div>
     <LabCalendar c={c} home casting={day=>scheduleDay(c,day)}/>
     <h2>Workspace</h2>
     <nav aria-label="Workspace shortcuts" className="lab-links">

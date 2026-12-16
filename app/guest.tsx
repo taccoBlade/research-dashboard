@@ -27,10 +27,13 @@ export function JoinTeam({link,joined}:{link:string;joined:()=>void}){
     <h1>Join the research team</h1><p>Your name will appear next to your lab entries. Use a personal device to stay signed in.</p>
     <form onSubmit={async e=>{
       e.preventDefault();if(busy)return;
-      const name=String(new FormData(e.currentTarget).get('name')).trim();
+      const form=new FormData(e.currentTarget);
+      const name=String(form.get('name')).trim();
+      const code=link==='missing'?String(form.get('invite')).trim().replace(/^.*(?:invite=|#join\/)/,'').split('&')[0]:link;
       setBusy(true);setError('');
-      try{await guestSession('join',{link,name});joined()}catch(err){setError((err as Error).message);setBusy(false)}
+      try{await guestSession('join',{link:code,name});joined()}catch(err){setError((err as Error).message);setBusy(false)}
     }}>
+      {link==='missing'&&<label>Paste your private invitation<input name="invite" required type="password" autoComplete="off" placeholder="Full link from your group"/></label>}
       <label>Your name<input name="name" autoComplete="name" maxLength={80} required/></label>
       {error&&<p role="alert">{error}</p>}
       <button disabled={busy} className="button primary">{busy?'Joining…':'Join team'}</button>
@@ -45,7 +48,7 @@ export function GroupLink({c}:{c:Context}){
     setBusy(true);
     try{
       const result=await c.api('/group-link',{method:create?'POST':'DELETE'});
-      setUrl(create?location.origin+'/#join/'+result.link:'');
+      setUrl(create?location.origin+'/join?invite='+result.link:'');
       if(!create)c.notify('Invitation disabled.');
     }catch(e){c.notify((e as Error).message,true)}finally{setBusy(false)}
   }
@@ -53,6 +56,7 @@ export function GroupLink({c}:{c:Context}){
     <p>Anyone with this link can join by name, edit records and download files. Share only with your team. Each new link replaces the previous one and expires in 7 days.</p>
     {url&&<label>Invitation<input aria-label="Private invitation" readOnly value={url} onFocus={e=>e.target.select()}/></label>}
     <div className="track-controls">
+      {url&&typeof navigator.share==='function'&&<button className="button primary" onClick={async()=>{try{await navigator.share({url,title:'Join CastLab'})}catch(e){if((e as Error).name!=='AbortError')c.notify('Use Copy link instead.')}}}>Share</button>}
       {url&&<button className="button primary" onClick={async()=>{try{await navigator.clipboard.writeText(url);c.notify('Link copied.')}catch{c.notify('Select the invitation and copy it manually.')}}}>Copy link</button>}
       <button disabled={busy} className="button secondary" onClick={()=>change(true)}>Create invite link</button>
       <button disabled={busy} className="track-link" onClick={()=>change(false)}>Disable link</button>

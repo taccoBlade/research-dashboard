@@ -12,6 +12,24 @@ from backend import main, store
 
 
 class ProjectCollaboration(unittest.TestCase):
+    def test_schedule_reminders(self):
+        from backend.calendar_feed import render
+        state={"sessions":[{"id":"s","name":"Mix 1","date":"2027-01-02","time":"15:00"}],
+               "tests":[{"status":"Planned","plannedDate":"2027-01-03"} for _ in range(3)]}
+        text=render(state,"https://example.test")
+        self.assertEqual(text.count("BEGIN:VEVENT"),2)
+        self.assertEqual(text.count("TRIGGER:-P1D"),2)
+        self.assertEqual(text.count("TRIGGER:PT0S"),2)
+        self.assertIn("DTSTART:20270102T093000Z",text)
+        self.assertIn("DTSTART:20270103T033000Z",text)
+        self.assertIn("3 scheduled tests",text)
+        state["sessions"][0]["status"]="Cancelled"
+        state["tests"][0].update(status="Recorded")
+        state["tests"][1].update(plannedDate="2027-01-04")
+        text=render(state,"https://example.test")
+        self.assertNotIn("Mix 1",text)
+        self.assertIn("DTSTART:20270104T033000Z",text)
+
     def test_private_group_links(self):
         email="owner@example.test"
         owner={"Authorization":"Bearer account"}
@@ -37,6 +55,13 @@ class ProjectCollaboration(unittest.TestCase):
                 workspace=client.get("/workspace",headers=guest).json()
                 self.assertEqual(workspace["user"]["name"],"Researcher")
                 self.assertNotIn(second,str(workspace))
+                key=client.post("/calendar/subscribe",headers=guest).json()["key"]
+                feed="/calendar/"+key+".ics"
+                self.assertEqual(client.get(feed).status_code,200)
+                self.assertEqual(client.get("/calendar/invalid.ics").status_code,404)
+                self.assertEqual(client.delete("/calendar/subscribe",headers=guest).status_code,200)
+                self.assertEqual(client.get(feed).status_code,404)
+                feed="/calendar/"+client.post("/calendar/subscribe",headers=guest).json()["key"]+".ics"
                 self.assertEqual(client.post("/group-link",headers=guest).status_code,403)
                 self.assertEqual(client.post("/members",headers=guest,json={"data":{}}).status_code,403)
                 self.assertEqual(client.delete("/group-link",headers=owner).status_code,200)
@@ -44,6 +69,7 @@ class ProjectCollaboration(unittest.TestCase):
                 self.assertEqual(client.post("/guest/resume",headers=guest_header,json={"data":{}}).status_code,200)
                 self.assertEqual(client.post("/guest/remove",headers=owner,json={"data":workspace["user"]}).status_code,200)
                 self.assertEqual(client.get("/workspace",headers=guest).status_code,401)
+                self.assertEqual(client.get(feed).status_code,404)
                 self.assertEqual(client.post("/guest/resume",headers=guest_header,json={"data":{}}).status_code,401)
 
     def test_invited_members_share_access_and_keep_legacy_record_history(self):

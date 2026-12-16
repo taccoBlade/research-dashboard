@@ -81,3 +81,4 @@
 @media(max-width:1000px){.lab-links{grid-template-columns:repeat(2,minmax(0,1fr))}.home-calendar .month-panel,.home-calendar .agenda-panel{padding:13px}.cube-calendar .track-controls{gap:8px;font-size:.85rem}}
 @media(max-width:780px){.cube-calendar.home-calendar{grid-template-columns:minmax(0,1fr)}.home-calendar .agenda-panel{border:0;border-top:1px solid var(--line)}.home-calendar .cube-dates button{height:38px}.lab-links button{padding:12px;gap:8px}.lab-links button svg:last-child{display:none}.lab-links button small{font-size:.76rem}.agenda-panel .button{padding:9px;font-size:.83rem}}
 .toast[role=status]{pointer-events:none}.toast[role=status] button{pointer-events:auto}
+.lab-home-heading{margin-bottom:16px}.lab-home-heading h1,.lab-home-heading .track-controls{margin:0}.lab-home-heading .track-controls{flex-wrap:wrap}.lab-home-heading .button{font-size:.86rem;padding:10px 12px}

@@ -20,7 +20,7 @@ from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import guests
+from . import guests, calendar_feed
 from . import files
 from .design_expert import NATIVE_SUFFIXES, native_plan, parse_design_expert
 from .domain import actor_details, at_revision, check_revision, event, fail, find, need, now, update, version
@@ -78,6 +78,7 @@ def account_for_invites(user=Depends(identity)):
     return user
 
 app.include_router(guests.router(account_for_invites,Change))
+app.include_router(calendar_feed.router(identity))
 
 @app.get("/health")
 def health():

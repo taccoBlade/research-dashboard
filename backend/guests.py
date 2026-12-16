@@ -59,7 +59,7 @@ def router(identity,change_model):
             state=read(conn,lock=True)
             if not conn.execute(sql("SELECT 1 FROM lab_guests WHERE project=? AND email=?"),(PROJECT,email)).fetchone():
                 fail("Guest not found.",404)
-            for table in ("lab_guest_tokens","lab_guests","lab_members"):
+            for table in ("lab_calendar_links","lab_guest_tokens","lab_guests","lab_members"):
                 conn.execute(sql(f"DELETE FROM {table} WHERE project=? AND email=?"),(PROJECT,email))
             event(state,user,"members",email,"Removed a guest")
             save(conn,state)
