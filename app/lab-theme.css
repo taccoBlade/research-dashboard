@@ -33,23 +33,6 @@
   --action-hover: #762215;
 }
 
-:root[data-theme="dark"] {
-  --bg: #20201e;
-  --paper: #282824;
-  --soft: #2d2c26;
-  --line: #454137;
-  --text: #f6f1e5;
-  --muted: #d0c8b6;
-  --quiet: #bdb29c;
-  --blue: #ffae96;
-  --blue-dim: #4b2b23;
-  --green: #b8d2ad;
-  --green-dim: #293f30;
-  --section-rule: #595346;
-  --action: #fa9d83;
-  --action-hover: #ffb39d;
-}
-
 .shell { grid-template-columns: 220px minmax(0, 1fr); }
 .sidebar {
   padding: 29px 18px 18px;

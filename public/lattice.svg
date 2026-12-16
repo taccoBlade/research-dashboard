@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 300" fill="none">
+  <defs>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2=".45">
+      <stop stop-color="#9855ff"/><stop offset=".5" stop-color="#9587ff"/><stop offset="1" stop-color="#43ffe0"/>
+    </linearGradient>
+    <path id="slice" d="M0 0 103-56 206 0 103 56Z" stroke="url(#edge)" stroke-width="1.5"/>
+    <g id="slab">
+      <use href="#slice"/><use href="#slice" y="6"/><use href="#slice" y="12"/>
+      <use href="#slice" y="18"/><use href="#slice" y="24"/><use href="#slice" y="30"/>
+    </g>
+    <pattern id="mesh" width="103" height="56" patternUnits="userSpaceOnUse">
+      <path d="M0 0 103 56M103 0 0 56" stroke="#8e8af5" opacity=".24"/>
+    </pattern>
+  </defs>
+  <path d="M0 0H520V300H0Z" fill="url(#mesh)"/>
+  <g transform="translate(157 84)">
+    <path d="M0 0 103-56 206 0V122L103 178 0 122Z" fill="#121831"/>
+    <path d="M0 0 103-56 206 0 103 56Z" fill="url(#edge)" opacity=".35"/>
+    <path d="M51.5-28 154.5 28M154.5-28 51.5 28M103 56V178M206 0V122M0 0V122" stroke="url(#edge)"/>
+    <use href="#slab"/><use href="#slab" y="45"/><use href="#slab" y="90"/>
+    <path d="M0 39 103 95 206 39M0 84 103 140 206 84" stroke="#bdff63" stroke-width="2"/>
+    <g fill="#f0ffff"><circle r="3"/><circle cx="103" cy="-56" r="3"/><circle cx="206" r="3"/><circle cx="103" cy="56" r="3"/></g>
+  </g>
+</svg>

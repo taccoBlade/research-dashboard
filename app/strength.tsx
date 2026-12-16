@@ -108,7 +108,7 @@ export function LabCalendar({c,casting,home=false}:{c:Context;casting:(day:strin
     {Array.from({length:new Date(first.getFullYear(),first.getMonth()+1,0).getDate()},(_,i)=>{
       const date=month+'-'+String(i+1).padStart(2,'0');
       const entries=events.filter(e=>e.date===date);
-      return <button key={date} aria-label={date+' '+entries.map(e=>e.title).join(', ')} aria-pressed={date===day} onClick={()=>pick(date)}>{i+1}
+      return <button key={date} aria-current={date===today()?"date":undefined} aria-label={date+' '+entries.map(e=>e.title).join(', ')} aria-pressed={date===day} onClick={()=>pick(date)}>{i+1}
         <span>{entries.some(e=>e.kind==='Casting')&&<i/>}{entries.some(e=>e.kind==='Test')&&<i className="test-dot"/>}{entries.some(e=>e.kind==='Task')&&<i className="task-dot"/>}</span></button>
     })}</div>
     <div className="track-controls"><span><i/> Casting</span><span><i className="test-dot"/> Testing</span><span><i className="task-dot"/> Tasks</span><button className="track-link" onClick={()=>pick(today())}>Today</button></div>
