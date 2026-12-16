@@ -9,12 +9,6 @@ import { Chip, Empty, FileImage, Section, TextLink, formatDate, initials, option
 
 export function Team(c:Context){
   const manage=!c.data.demo&&!c.data.user.email.endsWith('@guest.invalid');
-  const invite=()=>c.setDialog({
-    title:'Invite a collaborator',
-    fields:[field('name','Name','text',true),field('email','Email address','email',true)],
-    submit:'Send invitation',
-    save:async values=>{await c.api('/members',post({data:values}));await c.load();c.notify('Invitation sent.');},
-  });
   const configure=()=>c.setDialog({
     title:'Configure design fields',hint:'Enter one field per line, with its unit after a vertical bar.',
     fields:[field('schema','Fields','textarea',false,c.data.settings.fields.map((item:{name:string;unit:string})=>item.name+' | '+item.unit).join('\n'))],
@@ -28,8 +22,8 @@ export function Team(c:Context){
     },
   });
   return <><Head title="Project settings">{secondary('View project activity',()=>c.navigate('activity'))}</Head>
-    {manage&&<GroupLink c={c}/>}
-    <Section title="Project team" subtitle="All invited collaborators can edit records and share files." action={manage&&addButton('Invite collaborator',invite)}>
+    {manage&&<button className="button secondary" onClick={()=>c.setModal({title:"Project link",body:<GroupLink c={c}/>})}>Project link</button>}
+    <Section title="Project team" subtitle="Everyone listed here can edit records and share files.">
       {c.data.demo&&<p className="inline-info">Invitations are available in the connected private workspace.</p>}
       <div className="team-list">{c.data.team.map(member=><div key={member.email} className="member-row">
         <span className="avatar" aria-hidden="true">{initials(member.name)}</span>

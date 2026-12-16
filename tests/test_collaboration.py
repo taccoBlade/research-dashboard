@@ -40,15 +40,16 @@ class ProjectCollaboration(unittest.TestCase):
             def roster(conn):
                 with patch.object(store,"DEMO",False):
                     return store.members(conn)
-            with patch.object(main,"members",roster), patch.object(main,"DEMO",False), patch.dict(os.environ,{"SUPABASE_PUBLISHABLE_KEY":"key"}), patch.object(main.httpx,"get",return_value=httpx.Response(200,json={"email":email})):
+            with patch.object(main.files,"SERVICE","temporary-test-key"), patch.object(main,"members",roster), patch.object(main,"DEMO",False), patch.dict(os.environ,{"SUPABASE_PUBLISHABLE_KEY":"key"}), patch.object(main.httpx,"get",return_value=httpx.Response(200,json={"email":email})):
                 def join(link,name):
                     return client.post("/guest/join",headers=guest_header,json={"data":{"link":link,"name":name}})
                 self.assertEqual(client.post("/group-link").status_code,401)
                 self.assertEqual(join("wrong","Guest").status_code,403)
                 first=client.post("/group-link",headers=owner).json()["link"]
-                second=client.post("/group-link",headers=owner).json()["link"]
+                self.assertEqual(client.post("/group-link",headers=owner).json()["link"],first)
+                second=client.post("/group-link?replace=true",headers=owner).json()["link"]
                 self.assertEqual(join(first,"New").status_code,403)
-                self.assertEqual(join(second,"lab owner").status_code,409)
+                self.assertEqual(join(second,"lab owner").status_code,200)
                 joined=join(second,"Researcher")
                 self.assertEqual(joined.status_code,200,joined.text)
                 guest={"Authorization":"Bearer "+joined.json()["token"]}

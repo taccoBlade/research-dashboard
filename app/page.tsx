@@ -101,7 +101,7 @@ export default function Home() {
     if(location.pathname==='/join'){
       history.replaceState(null,'',code&&/^[a-zA-Z0-9_-]{43}$/.test(code)?'/#join/'+code:'/#join/missing');
     }
-    const fn=()=>{const [page,id='']=location.hash.slice(1).split('/');setInvitation(page==='join'?id:'');setPath({page:page==='review'?'activity':Object.prototype.hasOwnProperty.call(titles,page)?page:'today',id});setMenu('');setMobile(false);};
+    const fn=()=>{const [page,id='']=location.hash.slice(1).split('/');setInvitation(page==='join'||page==='project'?id:'');setPath({page:page==='review'?'activity':Object.prototype.hasOwnProperty.call(titles,page)?page:'today',id});setMenu('');setMobile(false);};
     fn();window.addEventListener('hashchange',fn);
     const theme=localStorage.getItem('castlab-theme')!=='light';setDark(theme);
     return ()=>window.removeEventListener('hashchange',fn);
@@ -240,7 +240,7 @@ function PasswordLogin({client}:{client:NonNullable<typeof auth>}) {
     <div className="brand"><span className="brand-icon"><FlaskConical/></span><div><b>CastLab</b><small>Research workspace</small></div></div>
     <h1>Sign in to your lab.</h1>
     <p>Use your project email and password.</p>
-    <a className="track-link" href="/join">Joining the team? Open your invitation</a>
+    <a className="track-link" href="/join">Open a private project link</a>
     <form onSubmit={async event=>{
       event.preventDefault();
       if(busy) return;
