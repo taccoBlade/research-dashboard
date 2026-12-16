@@ -43,6 +43,15 @@ def initialize():
         conn.execute("CREATE TABLE IF NOT EXISTS lab_group_links (project text PRIMARY KEY,digest text NOT NULL,expires double precision NOT NULL)")
         for table in ("lab_guests","lab_guest_tokens"):
             conn.execute(f"CREATE TABLE IF NOT EXISTS {table} (project text NOT NULL,email text NOT NULL,digest text NOT NULL,expires double precision NOT NULL,PRIMARY KEY(project,digest))")
+        # Bind each short-lived token to the browser session that issued it.
+        if DATABASE_URL:
+            conn.execute("ALTER TABLE lab_guest_tokens ADD COLUMN IF NOT EXISTS session_digest text")
+        elif "session_digest" not in {row[1] for row in conn.execute("PRAGMA table_info(lab_guest_tokens)")}:
+            conn.execute("ALTER TABLE lab_guest_tokens ADD COLUMN session_digest text")
+        conn.execute("""UPDATE lab_guest_tokens SET session_digest=(
+            SELECT digest FROM lab_guests g WHERE g.project=lab_guest_tokens.project
+            AND g.email=lab_guest_tokens.email ORDER BY expires DESC LIMIT 1)
+            WHERE session_digest IS NULL""")
         conn.execute("CREATE TABLE IF NOT EXISTS lab_calendar_links (project text NOT NULL,email text NOT NULL,digest text NOT NULL,PRIMARY KEY(project,digest))")
         relational_tables=create_tables(conn)
         if DATABASE_URL:

@@ -78,10 +78,10 @@ def router(identity):
     @api.get("/calendar/{key}.ics")
     def calendar(key:str):
         with connect() as conn:
-            row=conn.execute(sql("""SELECT m.email,g.expires FROM lab_calendar_links l
+            row=conn.execute(sql("""SELECT m.email,MAX(g.expires) FROM lab_calendar_links l
                 JOIN lab_members m ON m.project=l.project AND m.email=l.email
                 LEFT JOIN lab_guests g ON g.project=m.project AND g.email=m.email
-                WHERE l.project=? AND l.digest=?"""),(PROJECT,digest(key))).fetchone()
+                WHERE l.project=? AND l.digest=? GROUP BY m.email"""),(PROJECT,digest(key))).fetchone()
             if not row or (row[0].endswith("@guest.invalid") and (not row[1] or row[1]<=time.time())):
                 fail("Calendar subscription is unavailable.",404)
             state=read(conn,include_history=False)

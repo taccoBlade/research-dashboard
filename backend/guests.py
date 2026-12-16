@@ -1,4 +1,4 @@
-"""Private group links and browser-bound guest memberships."""
+"""Private group links and shared guest profiles with separate browser sessions."""
 import hashlib
 import hmac
 from . import files
@@ -32,7 +32,7 @@ def require_account(user):
 def guest_identity(token):
     with connect() as conn:
         row=conn.execute(sql("""SELECT m.email,m.name FROM lab_guest_tokens t
-            JOIN lab_guests g ON g.project=t.project AND g.email=t.email
+            JOIN lab_guests g ON g.project=t.project AND g.email=t.email AND g.digest=t.session_digest
             JOIN lab_members m ON m.project=g.project AND m.email=g.email
             WHERE t.project=? AND t.digest=? AND t.expires>? AND g.expires>?"""),
             (PROJECT,digest(token),time.time(),time.time())).fetchone()
@@ -71,7 +71,7 @@ def router(identity,change_model):
         email=change.data.get("email")
         with connect() as conn:
             state=read(conn,lock=True)
-            if not conn.execute(sql("SELECT 1 FROM lab_guests WHERE project=? AND email=?"),(PROJECT,email)).fetchone():
+            if not isinstance(email,str) or not email.endswith("@guest.invalid") or not conn.execute(sql("SELECT 1 FROM lab_members WHERE project=? AND email=?"),(PROJECT,email)).fetchone():
                 fail("Guest not found.",404)
             for table in ("lab_calendar_links","lab_guest_tokens","lab_guests","lab_members"):
                 conn.execute(sql(f"DELETE FROM {table} WHERE project=? AND email=?"),(PROJECT,email))
@@ -81,7 +81,7 @@ def router(identity,change_model):
 
     @api.post("/guest/{action}")
     def session(action:str,change:Change,request:Request,response:Response,x_castlab:str=Header(default="")):
-        """Exchange a private project link for a guest session."""
+        """Join by case-insensitive guest name, resume a device session, or sign out on this device."""
         if x_castlab!="guest" or action not in ("join","resume","logout"):
             fail("Invalid request.",403)
         response.headers["Cache-Control"]="no-store"
@@ -89,8 +89,8 @@ def router(identity,change_model):
         now=time.time()
         with connect() as conn:
             if action=="logout":
-                conn.execute(sql("DELETE FROM lab_guest_tokens WHERE project=? AND email IN (SELECT email FROM lab_guests WHERE project=? AND digest=?)"),(PROJECT,PROJECT,key))
-                conn.execute(sql("UPDATE lab_guests SET expires=0 WHERE project=? AND digest=?"),(PROJECT,key))
+                conn.execute(sql("DELETE FROM lab_guest_tokens WHERE project=? AND session_digest=?"),(PROJECT,key))
+                conn.execute(sql("DELETE FROM lab_guests WHERE project=? AND digest=?"),(PROJECT,key))
                 response.delete_cookie(COOKIE,secure=True,httponly=True,samesite="lax")
                 return {"ok":True}
             if action=="join":
@@ -105,22 +105,26 @@ def router(identity,change_model):
                 ):
                     fail("This project link is no longer active. Ask for the current link.",403)
                 state=read(conn,lock=True)
-                conn.execute(sql("""DELETE FROM lab_members WHERE project=? AND email IN
-                    (SELECT email FROM lab_guests WHERE project=? AND expires<=?)"""),(PROJECT,PROJECT,now))
+                # The workspace lock serializes simultaneous first joins from two devices.
                 conn.execute(sql("DELETE FROM lab_guests WHERE project=? AND expires<=?"),(PROJECT,now))
-                names=conn.execute(sql("SELECT name FROM lab_members WHERE project=?"),(PROJECT,))
-                taken={existing.casefold() for existing, in names}
+                rows=conn.execute(sql("SELECT email,name FROM lab_members WHERE project=?"),(PROJECT,))
+                profiles={" ".join(label.split()).casefold():address for address,label in rows}
                 original=name
                 index=1
-                while name.casefold() in taken:
+                while (email:=profiles.get(name.casefold())) is not None:
+                    if email.endswith("@guest.invalid"):
+                        break
+                    # Never grant an account holder's privileges by display name.
                     index+=1
                     name=f"{original} ({index})"
-                email=uuid4().hex+"@guest.invalid"
+                if email is None:
+                    email=uuid4().hex+"@guest.invalid"
+                    add_member(conn,email,name)
+                    event(state,{"name":name,"email":email},"members",email,"Opened the private project")
+                    save(conn,state)
                 secret=secrets.token_urlsafe(32)
-                add_member(conn,email,name)
-                conn.execute(sql("INSERT INTO lab_guests VALUES (?,?,?,?)"),(PROJECT,email,digest(secret),now+365*DAY))
-                event(state,{"name":name,"email":email},"members",email,"Opened the private project")
-                save(conn,state)
+                key=digest(secret)
+                conn.execute(sql("INSERT INTO lab_guests VALUES (?,?,?,?)"),(PROJECT,email,key,now+365*DAY))
                 response.set_cookie(COOKIE,secret,max_age=365*DAY,secure=True,httponly=True,samesite="lax")
             else:
                 guest=conn.execute(sql("SELECT email FROM lab_guests WHERE project=? AND digest=? AND expires>?"),(PROJECT,key,now)).fetchone()
@@ -129,6 +133,6 @@ def router(identity,change_model):
                 email=guest[0]
             access="guest_"+secrets.token_urlsafe(32)
             conn.execute(sql("DELETE FROM lab_guest_tokens WHERE project=? AND expires<=?"),(PROJECT,now))
-            conn.execute(sql("INSERT INTO lab_guest_tokens VALUES (?,?,?,?)"),(PROJECT,email,digest(access),now+900))
+            conn.execute(sql("INSERT INTO lab_guest_tokens (project,email,digest,expires,session_digest) VALUES (?,?,?,?,?)"),(PROJECT,email,digest(access),now+900,key))
             return {"token":access}
     return api

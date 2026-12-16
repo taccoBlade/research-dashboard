@@ -49,13 +49,26 @@ class ProjectCollaboration(unittest.TestCase):
                 self.assertEqual(client.post("/group-link",headers=owner).json()["link"],first)
                 second=client.post("/group-link?replace=true",headers=owner).json()["link"]
                 self.assertEqual(join(first,"New").status_code,403)
-                self.assertEqual(join(second,"lab owner").status_code,200)
+                collision={"Authorization":"Bearer "+join(second,"lab owner").json()["token"]}
+                self.assertEqual(client.post("/group-link",headers=collision).status_code,403)
                 joined=join(second,"Researcher")
                 self.assertEqual(joined.status_code,200,joined.text)
                 guest={"Authorization":"Bearer "+joined.json()["token"]}
                 workspace=client.get("/workspace",headers=guest).json()
                 self.assertEqual(workspace["user"]["name"],"Researcher")
                 self.assertNotIn(second,str(workspace))
+                first_device=client.cookies.get("__Host-castlab")
+                client.cookies.clear()
+                other={"Authorization":"Bearer "+join(second,"  RESEARCHER ").json()["token"]}
+                self.assertEqual(client.get("/workspace",headers=other).json()["user"],workspace["user"])
+                self.assertEqual(client.post("/guest/logout",headers=guest_header,json={}).status_code,200)
+                self.assertEqual(client.get("/workspace",headers=other).status_code,401)
+                self.assertEqual(client.get("/workspace",headers=guest).status_code,200)
+                client.cookies.set("__Host-castlab",first_device,domain="testserver.local")
+                self.assertEqual(client.post("/guest/resume",headers=guest_header,json={}).status_code,200)
+                client.post("/guest/logout",headers=guest_header,json={})
+                guest={"Authorization":"Bearer "+join(second,"researcher").json()["token"]}
+                self.assertEqual(client.get("/workspace",headers=guest).json()["user"],workspace["user"])
                 key=client.post("/calendar/subscribe",headers=guest).json()["key"]
                 feed="/calendar/"+key+".ics"
                 self.assertEqual(client.get(feed).status_code,200)
